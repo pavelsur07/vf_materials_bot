@@ -1,31 +1,31 @@
 {% extends "attribution/base.html" %}
 {% from "attribution/macros.html" import csrf %}
 {% block section %}
-<h1>Справочники меток</h1>
-<nav><ul>
-  <li><a href="?kind=source"{% if kind == 'source' %} aria-current="page"{% endif %}>Источник (source)</a></li>
-  <li><a href="?kind=medium"{% if kind == 'medium' %} aria-current="page"{% endif %}>Канал (medium)</a></li>
+<h1 class="page-title mb-3">Справочники меток</h1>
+<nav><ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link{% if kind == 'source' %} active{% endif %}" href="?kind=source"{% if kind == 'source' %} aria-current="page"{% endif %}>Источник (source)</a></li>
+  <li class="nav-item"><a class="nav-link{% if kind == 'medium' %} active{% endif %}" href="?kind=medium"{% if kind == 'medium' %} aria-current="page"{% endif %}>Канал (medium)</a></li>
 </ul></nav>
 {% for entry in entries %}
 <form method="post" action="/admin/attribution/dictionaries/{{ kind }}/{{ entry.id }}">
   {{ csrf(csrf_token) }}
-  <div class="grid">
-    <label>Метка <input value="{{ entry.value }}" disabled></label>
-    <label>Название <input name="label" value="{{ entry.label }}" required maxlength="100"></label>
-    <label>Порядок <input type="number" name="sort" value="{{ entry.sort }}" required></label>
-    <label><input type="checkbox" name="is_active"{% if entry.is_active %} checked{% endif %}>Активна</label>
-    <button class="secondary" type="submit">Сохранить</button>
+  <div class="row row-cols-1 row-cols-md-2 row-cols-xl-5 gx-3 align-items-end">
+    <label class="form-label mb-3">Метка <input class="form-control" value="{{ entry.value }}" disabled></label>
+    <label class="form-label mb-3">Название <input class="form-control" name="label" value="{{ entry.label }}" required maxlength="100"></label>
+    <label class="form-label mb-3">Порядок <input class="form-control" type="number" name="sort" value="{{ entry.sort }}" required></label>
+    <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_active"{% if entry.is_active %} checked{% endif %}><span class="form-check-label">Активна</span></label>
+    <div class="mb-3"><button class="btn btn-outline-secondary" type="submit">Сохранить</button></div>
   </div>
 </form>
 {% endfor %}
-<h2>Добавить метку</h2>
+<h2 class="h2 mt-4">Добавить метку</h2>
 <form method="post" action="/admin/attribution/dictionaries/{{ kind }}">
   {{ csrf(csrf_token) }}
-  <label>Метка <input name="value" required maxlength="32" pattern="[A-Za-z0-9_]{1,32}"></label>
-  <small>Допустимы латинские буквы, цифры и подчёркивания.</small>
-  <label>Название <input name="label" required maxlength="100"></label>
-  <label>Порядок <input type="number" name="sort" value="0" required></label>
-  <label><input type="checkbox" name="is_active" checked>Активна</label>
-  <button type="submit">Добавить</button>
+  <label class="form-label mb-3">Метка <input class="form-control" name="value" required maxlength="32" pattern="[A-Za-z0-9_]{1,32}"></label>
+  <small class="form-hint mb-3">Допустимы латинские буквы, цифры и подчёркивания.</small>
+  <label class="form-label mb-3">Название <input class="form-control" name="label" required maxlength="100"></label>
+  <label class="form-label mb-3">Порядок <input class="form-control" type="number" name="sort" value="0" required></label>
+  <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_active" checked><span class="form-check-label">Активна</span></label>
+  <button class="btn btn-primary" type="submit">Добавить</button>
 </form>
 {% endblock %}

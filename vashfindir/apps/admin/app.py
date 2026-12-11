@@ -4,6 +4,7 @@ from pathlib import Path
 
 from aiogram import Bot
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
@@ -62,6 +63,11 @@ def create_admin_app(
         same_site="lax",
     )
 
+    app.mount(
+        "/admin/static",
+        StaticFiles(directory=Path(__file__).parents[1] / "static"),
+        name="static",
+    )
     app.include_router(auth_pages.router)
     app.include_router(pages.router)
     app.include_router(leads.router)

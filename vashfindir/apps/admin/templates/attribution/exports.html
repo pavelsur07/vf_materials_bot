@@ -1,15 +1,17 @@
 {% extends "attribution/base.html" %}
 {% block section %}
-<h1>Выгрузки</h1>
+<h1 class="page-title mb-3">Выгрузки</h1>
 <p>Даты выгрузки используют часовой пояс {{ timezone }}. Пустые даты выгружают всю историю.</p>
 <p>В Excel используйте «Данные → Из текста/CSV» и задайте текстовый тип для исходного параметра и других текстовых колонок.</p>
 <form method="get">
-  <div class="grid">
-    <label>Создано с <input type="date" name="start"></label>
-    <label>Создано по <input type="date" name="end"></label>
+  <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 gx-3 align-items-end">
+    <label class="form-label mb-3">Создано с <input class="form-control" type="date" name="start"></label>
+    <label class="form-label mb-3">Создано по <input class="form-control" type="date" name="end"></label>
   </div>
-  <label><input type="checkbox" name="include_test" value="1">Включить тестовые касания</label>
-  <button type="submit" formaction="/admin/attribution/exports/links.csv">Реестр ссылок CSV</button>
-  <button type="submit" formaction="/admin/attribution/exports/touches.csv">Касания CSV</button>
+  <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="include_test" value="1"><span class="form-check-label">Включить тестовые касания</span></label>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="submit" formaction="/admin/attribution/exports/links.csv">Реестр ссылок CSV</button>
+    <button class="btn btn-outline-primary" type="submit" formaction="/admin/attribution/exports/touches.csv">Касания CSV</button>
+  </div>
 </form>
 {% endblock %}

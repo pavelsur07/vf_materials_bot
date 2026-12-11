@@ -1,16 +1,20 @@
 {% extends "base.html" %}
+{% block title %}Атрибуция — админка «Ваш Финдир»{% endblock %}
 {% block content %}
-<nav aria-label="Атрибуция">
-  {% if request.session.get('attribution_tg_id') %}
-  <ul>
-    {% for path, label in [('magnets', 'Лид-магниты'), ('dictionaries', 'Справочники'), ('links', 'Ссылки'),
-                           ('touches', 'Касания'), ('exports', 'Выгрузки'), ('settings', 'Настройки'),
-                           ('bitrix', 'Bitrix24'), ('test-users', 'Тестовые пользователи')] %}
-    <li><a href="/admin/attribution/{{ path }}"{% if request.url.path.startswith('/admin/attribution/' ~ path) %} aria-current="page"{% endif %}>{{ label }}</a></li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+{% if request.session.get('attribution_tg_id') %}
+<nav class="nav nav-pills gap-1 mb-3" aria-label="Атрибуция">
+  {% for path, label in [('magnets', 'Лид-магниты'), ('dictionaries', 'Справочники'), ('links', 'Ссылки'),
+                         ('touches', 'Касания'), ('exports', 'Выгрузки'), ('settings', 'Настройки'),
+                         ('bitrix', 'Bitrix24'), ('test-users', 'Тестовые пользователи')] %}
+  {% set active = request.url.path.startswith('/admin/attribution/' ~ path) %}
+  <a href="/admin/attribution/{{ path }}" class="nav-link{% if active %} active{% endif %}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
 </nav>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% block section %}{% endblock %}
+{% endif %}
+<section class="card">
+  <div class="card-body">
+    {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+    {% block section %}{% endblock %}
+  </div>
+</section>
 {% endblock %}

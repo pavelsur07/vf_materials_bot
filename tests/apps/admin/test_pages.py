@@ -74,6 +74,12 @@ def test_login_page_renders(client: TestClient) -> None:
     assert response.status_code == 200
     assert 'name="username"' in response.text
     assert 'name="password"' in response.text
+    stylesheet = re.search(r'<link rel="stylesheet" href="(/admin/static/[^"]+)"', response.text)
+    assert stylesheet is not None
+    css = client.get(stylesheet[1], follow_redirects=False)
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+    assert "Tabler v" in css.text
 
 
 def test_login_wrong_password(client: TestClient) -> None:

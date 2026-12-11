@@ -1,29 +1,39 @@
 {% extends "base.html" %}
+{% block title %}Пользователи — админка «Ваш Финдир»{% endblock %}
 {% block content %}
-<h1>Пользователи</h1>
-<p>Всего: {{ total_users }}</p>
-<table>
-  <thead>
-    <tr><th>Telegram ID</th><th>Username</th><th>Имя</th><th>Дата регистрации</th></tr>
-  </thead>
-  <tbody>
-    {% for user in users %}
-    <tr>
-      <td>{{ user.tg_id }}</td>
-      <td>{{ user.username or '—' }}</td>
-      <td>{{ user.first_name or '—' }}</td>
-      <td>{{ user.created_at.strftime('%Y-%m-%d %H:%M') if user.created_at else '—' }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-
-<h2>Уведомления о лидах</h2>
-{% if lead_test_message %}
-<p class="{{ 'ok' if lead_test_ok else 'error' }}">{{ lead_test_message }}</p>
-{% endif %}
-<form method="post" action="/admin/leads/test" style="margin: 0;">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button type="submit">Отправить тестовое сообщение в группу</button>
-</form>
+<h1 class="page-title mb-3">Пользователи</h1>
+<div class="card mb-4">
+  <div class="card-header"><span class="text-secondary">Всего: {{ total_users }}</span></div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead>
+        <tr><th>Telegram ID</th><th>Username</th><th>Имя</th><th>Дата регистрации</th></tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td>{{ user.tg_id }}</td>
+          <td>{{ user.username or '—' }}</td>
+          <td>{{ user.first_name or '—' }}</td>
+          <td>{{ user.created_at.strftime('%Y-%m-%d %H:%M') if user.created_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-secondary text-center py-4">Пока нет пользователей.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<section class="card">
+  <div class="card-body">
+    <h2 class="card-title">Уведомления о лидах</h2>
+    {% if lead_test_message %}
+    <p class="alert alert-{{ 'success' if lead_test_ok else 'danger' }}" role="status">{{ lead_test_message }}</p>
+    {% endif %}
+    <form method="post" action="/admin/leads/test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary">Отправить тестовое сообщение в группу</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

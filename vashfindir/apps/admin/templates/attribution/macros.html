@@ -1,7 +1,9 @@
 {% macro csrf(token) %}<input type="hidden" name="csrf_token" value="{{ token }}">{% endmacro %}
 {% macro pager(request, page, next_page) %}
-<nav aria-label="Страницы">
-  {% if page > 1 %}<a href="{{ request.url.include_query_params(page=page-1) }}">Предыдущая</a>{% endif %}
-  {% if next_page %}<a href="{{ request.url.include_query_params(page=page+1) }}">Следующая</a>{% endif %}
+{% if page > 1 or next_page %}
+<nav class="d-flex gap-2 mt-3" aria-label="Страницы">
+  {% if page > 1 %}<a class="btn btn-outline-secondary btn-sm" href="{{ request.url.include_query_params(page=page-1) }}">Предыдущая</a>{% endif %}
+  {% if next_page %}<a class="btn btn-outline-secondary btn-sm" href="{{ request.url.include_query_params(page=page+1) }}">Следующая</a>{% endif %}
 </nav>
+{% endif %}
 {% endmacro %}

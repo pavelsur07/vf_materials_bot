@@ -4,6 +4,7 @@ from pathlib import Path
 
 from aiogram import Bot
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.responses import PlainTextResponse
@@ -55,6 +56,11 @@ def create_api_app(
 
     app.include_router(leads.router)
     if docs_root:
+        app.mount(
+            "/api/static",
+            StaticFiles(directory=Path(__file__).parents[1] / "static"),
+            name="static",
+        )
         app.include_router(docs.router)
 
     @app.get("/healthz")

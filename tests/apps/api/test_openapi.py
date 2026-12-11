@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncIterator, Generator
 
 import pytest
@@ -87,3 +88,9 @@ def test_quickstart_page(docs_client: TestClient) -> None:
     assert response.status_code == 200
     assert "x-api-token" in response.text
     assert "/api/leads" in response.text
+    stylesheet = re.search(r'<link rel="stylesheet" href="(/api/static/[^"]+)"', response.text)
+    assert stylesheet is not None
+    css = docs_client.get(stylesheet[1], follow_redirects=False)
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+    assert "Tabler v" in css.text

@@ -3,26 +3,26 @@
 {% block content %}
 {% set status_label = status_labels.get(generation.status, generation.status) %}
 {% set status_description = status_descriptions.get(generation.status, '') %}
-{% set status_class = 'ok' if generation.status == 'ready' else 'error' if generation.status == 'failed' else '' %}
+{% set status_class = 'success' if generation.status == 'ready' else 'danger' if generation.status == 'failed' else 'info' %}
 
 <p><a href="/admin/slides">← Все генерации</a></p>
-<h1>Генерация №{{ generation.id }}</h1>
+<h1 class="page-title mb-3">Генерация №{{ generation.id }}</h1>
 
-{% if created_message %}<p class="ok">{{ created_message }}</p>{% endif %}
-{% if invalid_plot %}<p class="error">{{ invalid_plot_message }}</p>{% endif %}
-{% if already_running %}<p class="error">{{ already_running_message }}</p>{% endif %}
+{% if created_message %}<p class="alert alert-success" role="status">{{ created_message }}</p>{% endif %}
+{% if invalid_plot %}<p class="alert alert-danger" role="alert">{{ invalid_plot_message }}</p>{% endif %}
+{% if already_running %}<p class="alert alert-danger" role="alert">{{ already_running_message }}</p>{% endif %}
 
-<div style="border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); padding: 0.75rem; margin-bottom: 1rem;">
-  <strong class="{{ status_class }}" style="display: block; margin-bottom: 0.25rem;">{{ status_label }}</strong>
+<div class="alert alert-{{ status_class }} d-block" role="status">
+  <strong class="d-block mb-1">{{ status_label }}</strong>
   <div>{{ status_description }}</div>
   {% if generation_is_active %}
   <small>Страница обновится автоматически, как только статус изменится.</small>
   {% endif %}
 </div>
-
 <p><a href="/admin/slides/{{ generation.id }}">Обновить статус вручную</a></p>
 
-<table>
+<div class="card mb-4"><div class="table-responsive">
+<table class="table table-vcenter card-table">
   <tbody>
     <tr><th>Сюжет</th><td style="white-space: pre-wrap;">{{ generation.plot }}</td></tr>
     <tr><th>Стиль</th><td>{{ generation.style_id }} v{{ generation.style_version }}</td></tr>
@@ -32,27 +32,28 @@
     <tr><th>Начата</th><td>{{ generation.started_at.strftime('%Y-%m-%d %H:%M:%S') if generation.started_at else '—' }}</td></tr>
     <tr><th>Завершена</th><td>{{ generation.finished_at.strftime('%Y-%m-%d %H:%M:%S') if generation.finished_at else '—' }}</td></tr>
     {% if generation.error %}
-    <tr><th>Ошибка</th><td class="error" style="white-space: pre-wrap;">{{ generation.error }}</td></tr>
+    <tr><th>Ошибка</th><td class="text-danger" style="white-space: pre-wrap;">{{ generation.error }}</td></tr>
     {% endif %}
   </tbody>
 </table>
+</div></div>
 
 {% if generation.status == 'ready' %}
-<h2>Результат</h2>
+<h2 class="h2">Результат</h2>
 <p>
   <img src="/admin/slides/{{ generation.id }}/download" alt="Сгенерированный слайд"
-       style="max-width: 320px; width: 100%; display: block; border: 1px solid var(--pico-muted-border-color);">
+       width="320" class="img-fluid rounded border">
 </p>
-<p><a href="/admin/slides/{{ generation.id }}/download" download>Скачать PNG</a></p>
+<p><a href="/admin/slides/{{ generation.id }}/download" class="btn btn-primary" download>Скачать PNG</a></p>
 {% endif %}
 
 {% if slide_generation_enabled and generation.status in ['ready', 'failed'] %}
-<form method="post" action="/admin/slides/{{ generation.id }}/retry" style="margin-top: 1rem;">
+<form method="post" action="/admin/slides/{{ generation.id }}/retry" class="mt-3">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <button type="submit" class="secondary">Сгенерировать ещё раз</button>
+  <button type="submit" class="btn btn-outline-secondary">Сгенерировать ещё раз</button>
 </form>
 {% elif generation_is_active %}
-<p style="margin-top: 1rem;">Генерация уже выполняется. Повторный запуск будет доступен после завершения.</p>
+<p class="mt-3">Генерация уже выполняется. Повторный запуск будет доступен после завершения.</p>
 {% endif %}
 
 {% if generation_is_active %}

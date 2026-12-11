@@ -150,9 +150,10 @@ def test_dashboard_has_active_users_tab(client: TestClient) -> None:
     response = client.get("/admin/")
 
     assert response.status_code == 200
-    assert 'class="header-tabs"' in response.text
-    assert re.search(r'href="/admin/"\s+class="header-tab active"', response.text)
-    assert re.search(r'href="/admin/slides"\s+class="header-tab"', response.text)
+    assert 'aria-label="Разделы админки"' in response.text
+    assert re.search(r'href="/admin/"[^>]* aria-current="page"', response.text)
+    assert 'href="/admin/slides"' in response.text
+    assert not re.search(r'href="/admin/slides"[^>]* aria-current="page"', response.text)
     assert "button.disabled = true;" in response.text
 
 
@@ -162,9 +163,10 @@ def test_slides_page_has_active_slides_tab(client: TestClient) -> None:
     response = client.get("/admin/slides")
 
     assert response.status_code == 200
-    assert 'class="header-tabs"' in response.text
-    assert re.search(r'href="/admin/"\s+class="header-tab"', response.text)
-    assert re.search(r'href="/admin/slides"\s+class="header-tab active"', response.text)
+    assert 'aria-label="Разделы админки"' in response.text
+    assert 'href="/admin/"' in response.text
+    assert not re.search(r'href="/admin/"[^>]* aria-current="page"', response.text)
+    assert re.search(r'href="/admin/slides"[^>]* aria-current="page"', response.text)
 
 
 def test_slides_page_renders_form_and_empty_history(client: TestClient) -> None:

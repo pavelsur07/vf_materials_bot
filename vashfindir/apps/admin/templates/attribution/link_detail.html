@@ -2,10 +2,10 @@
 {% from "attribution/macros.html" import csrf %}
 {% from "attribution/link_fields.html" import mutable_fields %}
 {% block section %}
-<h1>{{ link.code }}</h1>
+<h1 class="page-title mb-3">{{ link.code }}</h1>
 {% if url %}
-<label>Ссылка <input id="deep-link" value="{{ url }}" readonly></label>
-<button type="button" id="copy-link" class="secondary">Скопировать</button>
+<label class="form-label mb-3">Ссылка <input class="form-control" id="deep-link" value="{{ url }}" readonly></label>
+<button type="button" id="copy-link" class="btn btn-outline-secondary">Скопировать</button>
 <p id="copy-status" role="status"></p>
 <a href="/admin/attribution/links/{{ link.id }}/qr.png" download="{{ link.code }}.png">
   <img src="/admin/attribution/links/{{ link.id }}/qr.png" alt="QR-код для {{ link.code }}" width="140" height="140"> Скачать PNG
@@ -32,5 +32,5 @@ document.getElementById("copy-link").addEventListener("click", async () => {
   <dt>{{ key }}</dt><dd>{{ link[key] or '—' }}</dd>
   {% endfor %}
 </dl>
-<form method="post">{{ csrf(csrf_token) }}{{ mutable_fields(link) }}<button type="submit">Сохранить</button></form>
+<form method="post">{{ csrf(csrf_token) }}{{ mutable_fields(link) }}<button class="btn btn-primary" type="submit">Сохранить</button></form>
 {% endblock %}

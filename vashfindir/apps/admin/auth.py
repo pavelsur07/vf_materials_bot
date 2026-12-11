@@ -57,7 +57,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if request.url.path in PUBLIC_PATHS:
+        if request.url.path in PUBLIC_PATHS or request.url.path.startswith("/admin/static/"):
             return await call_next(request)
         if request.session.get(SESSION_USER_KEY) is None:
             return RedirectResponse(url=LOGIN_PATH, status_code=303)
