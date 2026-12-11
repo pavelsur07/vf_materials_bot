@@ -24,7 +24,7 @@
 <div class="card mb-4"><div class="table-responsive">
 <table class="table table-vcenter card-table">
   <tbody>
-    <tr><th>Сюжет</th><td style="white-space: pre-wrap;">{{ generation.plot }}</td></tr>
+    <tr><th>Сюжет</th><td class="text-break">{{ generation.plot.splitlines() | join('<br>' | safe) }}</td></tr>
     <tr><th>Стиль</th><td>{{ generation.style_id }} v{{ generation.style_version }}</td></tr>
     <tr><th>Модель</th><td>{{ generation.model }}</td></tr>
     <tr><th>Запрос провайдера</th><td>{{ generation.provider_request_id or '—' }}</td></tr>
@@ -32,7 +32,7 @@
     <tr><th>Начата</th><td>{{ generation.started_at.strftime('%Y-%m-%d %H:%M:%S') if generation.started_at else '—' }}</td></tr>
     <tr><th>Завершена</th><td>{{ generation.finished_at.strftime('%Y-%m-%d %H:%M:%S') if generation.finished_at else '—' }}</td></tr>
     {% if generation.error %}
-    <tr><th>Ошибка</th><td class="text-danger" style="white-space: pre-wrap;">{{ generation.error }}</td></tr>
+    <tr><th>Ошибка</th><td class="text-danger text-break">{{ generation.error.splitlines() | join('<br>' | safe) }}</td></tr>
     {% endif %}
   </tbody>
 </table>

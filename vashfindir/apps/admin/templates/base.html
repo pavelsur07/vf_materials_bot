@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="overflow-y-scroll">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,9 +23,9 @@
       </div>
     </header>
     {% if request.session.get('admin_user') %}
-    <nav class="bg-surface border-bottom" aria-label="Разделы админки">
+    <nav class="bg-surface" aria-label="Разделы админки">
       <div class="container-xl">
-        <div class="nav nav-underline">
+        <div class="nav nav-bordered gap-3">
           {% for path, label in [('/admin/', 'Пользователи'), ('/admin/slides', 'Слайды'), ('/admin/attribution', 'Атрибуция')] %}
           {% if path != '/admin/attribution' or request.app.state.settings.attribution_enabled %}
           {% set active = request.url.path == path or request.url.path.startswith(path ~ '/') %}
