@@ -1,13 +1,14 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf, pager %}
-{% block section %}
-<h1 class="page-title mb-3">Касания</h1>
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf %}
+{% from "attribution/macros.html" import pager %}
+{% set page_title = 'Касания' %}
+{% block content %}
 <nav><ul class="nav nav-tabs mb-3">
   <li class="nav-item"><a class="nav-link" href="?code_status=unknown">Неизвестные коды</a></li>
   <li class="nav-item"><a class="nav-link" href="?code_status=direct">Без кода</a></li>
   <li class="nav-item"><a class="nav-link" href="?bitrix_status=error">Ошибки Bitrix24</a></li>
 </ul></nav>
-<form method="get">
+<form method="get" class="card card-body mb-3">
   <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 gx-3 align-items-end">
     <label class="form-label mb-3">С <input class="form-control" type="date" name="start" value="{{ filters.start or '' }}"></label>
     <label class="form-label mb-3">По <input class="form-control" type="date" name="end" value="{{ filters.end or '' }}"></label>
@@ -31,7 +32,7 @@
 <form method="post" action="/admin/attribution/touches/retry">{{ csrf(csrf_token) }}<button class="btn btn-primary" type="submit">Повторить все с ошибкой</button></form>
 {% endif %}
 {% if rows %}
-<div class="table-responsive"><table class="table table-vcenter">
+<div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
 <thead><tr><th>ID</th><th>Когда (UTC)</th><th>Пользователь</th><th>Код</th><th>Магнит</th><th>Выдан</th><th>Bitrix24</th></tr></thead>
 <tbody>{% for touch, code, magnet, username in rows %}
   <tr><td>{{ touch.id }}{% if touch.is_test %} (тест){% endif %}</td><td>{{ touch.created_at }}</td><td>{{ username or touch.tg_id }}</td>
@@ -41,7 +42,7 @@
   {% if retry_available and touch.bitrix_status == 'error' %}<form method="post" action="/admin/attribution/touches/{{ touch.id }}/retry">{{ csrf(csrf_token) }}<button class="btn btn-outline-secondary" type="submit">Повторить</button></form>{% endif %}
   </td></tr>
 {% endfor %}</tbody>
-</table></div>
-{% else %}<p>Касаний по этим параметрам нет.</p>{% endif %}
+</table></div></div>
+{% else %}<p class="card card-body text-secondary">Касаний по этим параметрам нет.</p>{% endif %}
 {{ pager(request, page, next_page) }}
 {% endblock %}

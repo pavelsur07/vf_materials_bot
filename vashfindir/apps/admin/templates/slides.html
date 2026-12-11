@@ -1,7 +1,7 @@
-{% extends "base.html" %}
-{% block title %}Генерация слайдов — админка «Ваш Финдир»{% endblock %}
+{% extends "layouts/app.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Генерация слайдов' %}
 {% block content %}
-<h1 class="page-title mb-3">Генерация слайдов</h1>
 {% if created_message %}<p class="alert alert-success" role="status">{{ created_message }}</p>{% endif %}
 {% if invalid_plot %}<p class="alert alert-danger" role="alert">{{ invalid_plot_message }}</p>{% endif %}
 {% if request.query_params.get('disabled') == '1' %}
@@ -11,7 +11,7 @@
 {% if slide_generation_enabled %}
 <div class="card mb-4">
   <form class="card-body" method="post" action="/admin/slides">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ csrf(csrf_token) }}
     <label class="form-label" for="plot">Сюжет изображения</label>
     <textarea class="form-control mb-3" id="plot" name="plot" rows="5" minlength="10" maxlength="1000" required
               placeholder="Например: финансовый директор анализирует падение выручки компании"></textarea>

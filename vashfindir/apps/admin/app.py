@@ -44,7 +44,9 @@ def create_admin_app(
     )
     app.state.settings = settings
     app.state.session_factory = session_factory
-    app.state.templates = Jinja2Templates(directory=TEMPLATES_DIR)
+    app.state.templates = Jinja2Templates(
+        directory=[TEMPLATES_DIR, Path(__file__).parents[1] / "templates"]
+    )
     app.state.lead_notify_use_case = lead_notify_use_case
     app.state.slide_generation_use_case = slide_generation_use_case
     app.state.attribution_delivery = (

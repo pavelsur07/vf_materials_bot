@@ -1,7 +1,7 @@
-{% extends "base.html" %}
-{% block title %}Пользователи — админка «Ваш Финдир»{% endblock %}
+{% extends "layouts/app.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Пользователи' %}
 {% block content %}
-<h1 class="page-title mb-3">Пользователи</h1>
 <div class="card mb-4">
   <div class="card-header"><span class="text-secondary">Всего: {{ total_users }}</span></div>
   <div class="table-responsive">
@@ -31,8 +31,8 @@
     <p class="alert alert-{{ 'success' if lead_test_ok else 'danger' }}" role="status">{{ lead_test_message }}</p>
     {% endif %}
     <form method="post" action="/admin/leads/test">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn btn-primary">Отправить тестовое сообщение в группу</button>
+      {{ csrf(csrf_token) }}
+      <button type="submit" class="btn btn-primary text-wrap">Отправить тестовое сообщение в группу</button>
     </form>
   </div>
 </section>

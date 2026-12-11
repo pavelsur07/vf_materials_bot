@@ -1,0 +1,16 @@
+{% extends "shared/document.html" %}
+{% block title %}{{ page_title }} — админка «Ваш Финдир»{% endblock %}
+{% block body %}
+<main class="page page-center">
+  <div class="container container-tight py-4">
+    <div class="text-center mb-4"><span class="navbar-brand">{% include "components/brand.html" %}</span></div>
+    <div class="card card-md">
+      <div class="card-body">
+        <h1 class="h2 text-center mb-4">{{ page_title }}</h1>
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}{% include "components/form_submit.html" %}{% endblock %}

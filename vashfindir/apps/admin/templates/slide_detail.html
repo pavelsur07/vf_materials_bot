@@ -1,12 +1,12 @@
-{% extends "base.html" %}
-{% block title %}Генерация №{{ generation.id }} — админка «Ваш Финдир»{% endblock %}
+{% extends "layouts/app.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Генерация №' ~ generation.id %}
+{% block back_link %}<div class="mb-1"><a href="/admin/slides">← Все генерации</a></div>{% endblock %}
 {% block content %}
 {% set status_label = status_labels.get(generation.status, generation.status) %}
 {% set status_description = status_descriptions.get(generation.status, '') %}
 {% set status_class = 'success' if generation.status == 'ready' else 'danger' if generation.status == 'failed' else 'info' %}
 
-<p><a href="/admin/slides">← Все генерации</a></p>
-<h1 class="page-title mb-3">Генерация №{{ generation.id }}</h1>
 
 {% if created_message %}<p class="alert alert-success" role="status">{{ created_message }}</p>{% endif %}
 {% if invalid_plot %}<p class="alert alert-danger" role="alert">{{ invalid_plot_message }}</p>{% endif %}
@@ -49,7 +49,7 @@
 
 {% if slide_generation_enabled and generation.status in ['ready', 'failed'] %}
 <form method="post" action="/admin/slides/{{ generation.id }}/retry" class="mt-3">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ csrf(csrf_token) }}
   <button type="submit" class="btn btn-outline-secondary">Сгенерировать ещё раз</button>
 </form>
 {% elif generation_is_active %}

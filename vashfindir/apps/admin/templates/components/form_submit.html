@@ -1,0 +1,9 @@
+<script>
+  document.addEventListener("submit", (event) => {
+    if (event.target.method === "post" && !event.defaultPrevented) {
+      event.target.querySelectorAll("button[type='submit']").forEach((button) => {
+        button.disabled = true;
+      });
+    }
+  });
+</script>

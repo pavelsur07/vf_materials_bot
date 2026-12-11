@@ -108,6 +108,16 @@ def test_dashboard_shows_users(client: TestClient) -> None:
     assert "alice" in response.text
 
 
+def test_dashboard_serves_mobile_menu_script(client: TestClient) -> None:
+    _login(client)
+    page = client.get("/admin/")
+    script = re.search(r'<script src="(/admin/static/[^"]+\.js)"', page.text)
+    assert script is not None
+    response = client.get(script[1])
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
+
+
 def test_logout(client: TestClient) -> None:
     _login(client)
     csrf = _extract_csrf(client.get("/admin/").text)

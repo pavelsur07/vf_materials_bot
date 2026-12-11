@@ -1,6 +1,8 @@
-{% extends "attribution/base.html" %}
-{% block section %}
-<h1 class="page-title mb-3">Выгрузки</h1>
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import form_card %}
+{% set page_title = 'Выгрузки' %}
+{% block content %}
+{% call form_card() %}
 <p>Даты выгрузки используют часовой пояс {{ timezone }}. Пустые даты выгружают всю историю.</p>
 <p>В Excel используйте «Данные → Из текста/CSV» и задайте текстовый тип для исходного параметра и других текстовых колонок.</p>
 <form method="get">
@@ -14,4 +16,5 @@
     <button class="btn btn-outline-primary" type="submit" formaction="/admin/attribution/exports/touches.csv">Касания CSV</button>
   </div>
 </form>
+{% endcall %}
 {% endblock %}

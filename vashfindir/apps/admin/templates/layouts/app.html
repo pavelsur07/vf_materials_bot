@@ -1,0 +1,69 @@
+{% extends "shared/document.html" %}
+{% from "components/forms.html" import csrf %}
+{% block title %}{{ page_title }} — админка «Ваш Финдир»{% endblock %}
+{% block body %}
+<div class="page">
+  <header class="navbar navbar-expand-md d-print-none">
+    <div class="container-xl">
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#admin-menu"
+              aria-controls="admin-menu" aria-expanded="false" aria-label="Меню разделов">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <a class="navbar-brand" href="/admin/">{% include "components/brand.html" %}</a>
+      <form class="navbar-nav flex-row ms-md-auto" method="post" action="/admin/logout">
+        {{ csrf(csrf_token) }}
+        <button type="submit" class="btn btn-ghost-secondary btn-sm">Выйти</button>
+      </form>
+    </div>
+  </header>
+  <nav class="navbar-expand-md d-print-none" aria-label="Разделы админки">
+    <div class="collapse navbar-collapse" id="admin-menu">
+      <div class="navbar">
+        <div class="container-xl">
+          <ul class="navbar-nav">
+            {% for path, label in [('/admin/', 'Пользователи'), ('/admin/slides', 'Слайды'), ('/admin/attribution', 'Атрибуция')] %}
+            {% if path != '/admin/attribution' or request.app.state.settings.attribution_enabled %}
+            {% set active = request.url.path == path or request.url.path.startswith(path ~ '/') %}
+            <li class="nav-item{% if active %} active{% endif %}">
+              <a class="nav-link" href="{{ path }}"{% if active %} aria-current="page"{% endif %}>
+                <span class="nav-link-title">{{ label }}</span>
+              </a>
+            </li>
+            {% endif %}
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <div class="page-wrapper">
+    <main class="d-flex flex-column flex-fill">
+      {% block section_nav %}{% endblock %}
+      <div class="page-header">
+        <div class="container-xl">
+          <div class="row g-2 align-items-center">
+            <div class="col">
+              {% block back_link %}{% endblock %}
+              <h1 class="page-title">{{ page_title }}</h1>
+            </div>
+            {% set actions %}{% block actions %}{% endblock %}{% endset %}
+            {% if actions|trim %}
+            <div class="col-auto ms-auto d-print-none"><div class="btn-list">{{ actions }}</div></div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="container-xl">
+          {% block notices %}{% endblock %}
+          {% block content %}{% endblock %}
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ request.url_for('static', path='tabler-1.8.2/tabler.min.js').path }}" defer></script>
+{% include "components/form_submit.html" %}
+{% endblock %}

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ru" class="overflow-y-scroll">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ request.url_for('static', path='tabler-1.8.2/tabler.min.css').path }}">
+</head>
+<body>
+  {% block body %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

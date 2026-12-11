@@ -1,7 +1,8 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf %}
-{% block section %}
-<h1 class="page-title mb-3">Настройки атрибуции</h1>
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf, form_card %}
+{% set page_title = 'Настройки атрибуции' %}
+{% block content %}
+{% call form_card() %}
 <form method="post">
   {{ csrf(csrf_token) }}
   <label class="form-label mb-3">Telegram ID администраторов <input class="form-control" name="admin_ids" value="{{ preferences.admin_ids|join(', ') }}" required></label>
@@ -14,4 +15,5 @@
   <label class="form-label mb-3">Порог direct + unknown, % <input class="form-control" type="number" name="warning_percent" min="0" max="100" value="{{ preferences.warning_percent }}" required></label>
   <button class="btn btn-primary" type="submit">Сохранить</button>
 </form>
+{% endcall %}
 {% endblock %}

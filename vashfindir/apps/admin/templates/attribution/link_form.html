@@ -1,8 +1,9 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf %}
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf, form_card %}
 {% from "attribution/link_fields.html" import mutable_fields %}
-{% block section %}
-<h1 class="page-title mb-3">Новая ссылка</h1>
+{% set page_title = 'Новая ссылка' %}
+{% block content %}
+{% call form_card() %}
 <form method="post">
   {{ csrf(csrf_token) }}
   <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 gx-3 align-items-end">
@@ -29,4 +30,5 @@
   {% endif %}
   <button class="btn btn-primary" type="submit">Сохранить</button>
 </form>
+{% endcall %}
 {% endblock %}

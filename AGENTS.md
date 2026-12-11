@@ -25,7 +25,8 @@
 - FastAPI + uvicorn + Jinja2 — веб-сервисы (`vashfindir/apps/admin/`,
   `vashfindir/apps/api/`, отдельные процессы)
 - Tabler UI 1.8.2 — оформление Jinja2-страниц админки и документации API. Оба
-  сервиса раздают CSS из `vashfindir/apps/static/tabler-1.8.2/`.
+  сервиса раздают стили из `vashfindir/apps/static/tabler-1.8.2/`; админка
+  подключает оттуда и стандартный JS Tabler для мобильного меню.
 - bcrypt + itsdangerous — авторизация в админке (хэш пароля, подписанная сессия)
 
 ## Структура проекта

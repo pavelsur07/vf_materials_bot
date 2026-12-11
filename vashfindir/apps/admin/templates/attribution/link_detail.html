@@ -1,36 +1,47 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf %}
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf %}
 {% from "attribution/link_fields.html" import mutable_fields %}
-{% block section %}
-<h1 class="page-title mb-3">{{ link.code }}</h1>
-{% if url %}
-<label class="form-label mb-3">Ссылка <input class="form-control" id="deep-link" value="{{ url }}" readonly></label>
-<button type="button" id="copy-link" class="btn btn-outline-secondary">Скопировать</button>
-<p id="copy-status" role="status"></p>
-<a href="/admin/attribution/links/{{ link.id }}/qr.png" download="{{ link.code }}.png">
-  <img src="/admin/attribution/links/{{ link.id }}/qr.png" alt="QR-код для {{ link.code }}" width="140" height="140"> Скачать PNG
-</a>
-<script>
-document.getElementById("copy-link").addEventListener("click", async () => {
-  const field = document.getElementById("deep-link");
-  const status = document.getElementById("copy-status");
-  try {
-    await navigator.clipboard.writeText(field.value);
-    status.textContent = "Ссылка скопирована.";
-  } catch {
-    field.select();
-    status.textContent = "Скопируйте выделенную ссылку.";
-  }
-});
-</script>
-{% else %}<p>Имя бота пока неизвестно. Укажите ATTRIBUTION_BOT_USERNAME или проверьте подключение к Telegram.</p>{% endif %}
-<p>Допишите код в название объявления в рекламном кабинете.</p>
-<p><a href="/admin/attribution/links/new?copy={{ link.id }}">Создать копию</a></p>
-<dl>
-  <dt>Лид-магнит</dt><dd>{{ magnet.name }}</dd>
-  {% for key in ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] %}
-  <dt>{{ key }}</dt><dd>{{ link[key] or '—' }}</dd>
-  {% endfor %}
-</dl>
-<form method="post">{{ csrf(csrf_token) }}{{ mutable_fields(link) }}<button class="btn btn-primary" type="submit">Сохранить</button></form>
+{% set page_title = link.code %}
+{% block back_link %}<div class="mb-1"><a href="/admin/attribution/links">← Реестр ссылок</a></div>{% endblock %}
+{% block actions %}<a class="btn btn-primary" href="/admin/attribution/links/new?copy={{ link.id }}">Создать копию</a>{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-lg-4">
+    <div class="card card-body">
+      {% if url %}
+      <label class="form-label mb-3">Ссылка <input class="form-control" id="deep-link" value="{{ url }}" readonly></label>
+      <button type="button" id="copy-link" class="btn btn-outline-secondary">Скопировать</button>
+      <p id="copy-status" role="status"></p>
+      <a href="/admin/attribution/links/{{ link.id }}/qr.png" download="{{ link.code }}.png">
+        <img src="/admin/attribution/links/{{ link.id }}/qr.png" alt="QR-код для {{ link.code }}" width="140" height="140"> Скачать PNG
+      </a>
+      <script>
+      document.getElementById("copy-link").addEventListener("click", async () => {
+        const field = document.getElementById("deep-link");
+        const status = document.getElementById("copy-status");
+        try {
+          await navigator.clipboard.writeText(field.value);
+          status.textContent = "Ссылка скопирована.";
+        } catch {
+          field.select();
+          status.textContent = "Скопируйте выделенную ссылку.";
+        }
+      });
+      </script>
+      {% else %}<p>Имя бота пока неизвестно. Укажите ATTRIBUTION_BOT_USERNAME или проверьте подключение к Telegram.</p>{% endif %}
+      <p>Допишите код в название объявления в рекламном кабинете.</p>
+      <dl>
+        <dt>Лид-магнит</dt><dd>{{ magnet.name }}</dd>
+        {% for key in ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] %}
+        <dt>{{ key }}</dt><dd>{{ link[key] or '—' }}</dd>
+        {% endfor %}
+      </dl>
+    </div>
+  </div>
+  <div class="col-12 col-lg-8">
+    <div class="card card-body">
+      <form method="post">{{ csrf(csrf_token) }}{{ mutable_fields(link) }}<button class="btn btn-primary" type="submit">Сохранить</button></form>
+    </div>
+  </div>
+</div>
 {% endblock %}

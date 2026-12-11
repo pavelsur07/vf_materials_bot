@@ -1,12 +1,6 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VF API — документация для интеграторов</title>
-  <link rel="stylesheet" href="{{ request.url_for('static', path='tabler-1.8.2/tabler.min.css').path }}">
-</head>
-<body>
+{% extends "shared/document.html" %}
+{% block title %}VF API — документация для интеграторов{% endblock %}
+{% block body %}
 <header class="navbar" data-bs-theme="dark">
   <div class="container-lg">
     <span class="navbar-brand gap-2">
@@ -83,5 +77,4 @@
     <p>Вопросы по интеграции — вашему менеджеру «Ваш Финдир».</p>
   </section>
 </main>
-</body>
-</html>
+{% endblock %}

@@ -1,20 +1,14 @@
-{% extends "base.html" %}
-{% block title %}Вход — админка «Ваш Финдир»{% endblock %}
+{% extends "layouts/auth.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Вход в админку' %}
 {% block content %}
-<div class="container-tight py-4">
-  <div class="card card-md">
-    <div class="card-body">
-      <h1 class="card-title mb-4">Вход в админку</h1>
-      {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
-      <form method="post" action="/admin/login">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label class="form-label" for="username">Логин</label>
-        <input class="form-control mb-3" id="username" name="username" required autofocus autocomplete="username">
-        <label class="form-label" for="password">Пароль</label>
-        <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password">
-        <div class="form-footer"><button type="submit" class="btn btn-primary w-100">Войти</button></div>
-      </form>
-    </div>
-  </div>
-</div>
+{% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/admin/login">
+  {{ csrf(csrf_token) }}
+  <label class="form-label" for="username">Логин</label>
+  <input class="form-control mb-3" id="username" name="username" required autofocus autocomplete="username">
+  <label class="form-label" for="password">Пароль</label>
+  <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password">
+  <div class="form-footer"><button type="submit" class="btn btn-primary w-100">Войти</button></div>
+</form>
 {% endblock %}

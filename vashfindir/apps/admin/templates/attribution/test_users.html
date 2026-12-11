@@ -1,12 +1,12 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf %}
-{% block section %}
-<h1 class="page-title mb-3">Тестовые пользователи</h1>
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Тестовые пользователи' %}
+{% block content %}
 {% if result == 'reset' %}<p class="alert alert-success" role="status">Тестовый пользователь сброшен. Следующий /start начнёт новый сценарий.</p>
 {% elif result == 'absent' %}<p>У пользователя пока нет истории в боте.</p>{% endif %}
 {% if ids %}
 <p>Сброс удаляет тестовые касания и профиль в боте. Предыдущий тестовый лид сохраняется в Bitrix24.</p>
-<div class="table-responsive"><table class="table table-vcenter">
+<div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
   <thead><tr><th>Telegram ID</th><th>Пользователь</th><th>Сброс</th></tr></thead>
   <tbody>{% for tg_id in ids %}
     {% set account = accounts.get(tg_id) %}
@@ -19,6 +19,6 @@
       </form>
     {% endif %}</td></tr>
   {% endfor %}</tbody>
-</table></div>
-{% else %}<p>Добавьте тестовые Telegram ID в разделе «Настройки».</p>{% endif %}
+</table></div></div>
+{% else %}<p class="card card-body text-secondary">Добавьте тестовые Telegram ID в разделе «Настройки».</p>{% endif %}
 {% endblock %}

@@ -52,7 +52,9 @@ def create_api_app(
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.lead_notify_use_case = lead_notify_use_case
-    app.state.templates = Jinja2Templates(directory=TEMPLATES_DIR)
+    app.state.templates = Jinja2Templates(
+        directory=[TEMPLATES_DIR, Path(__file__).parents[1] / "templates"]
+    )
 
     app.include_router(leads.router)
     if docs_root:

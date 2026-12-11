@@ -1,11 +1,11 @@
-{% extends "attribution/base.html" %}
-{% from "attribution/macros.html" import csrf %}
-{% block section %}
-<h1 class="page-title mb-3">Лид-магниты</h1>
-<a href="/admin/attribution/magnets/new" class="btn btn-primary mb-3">Добавить лид-магнит</a>
+{% extends "attribution/layout.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Лид-магниты' %}
+{% block actions %}<a href="/admin/attribution/magnets/new" class="btn btn-primary">Добавить лид-магнит</a>{% endblock %}
+{% block content %}
 {% if sent == 'ok' %}<p class="alert alert-success" role="status">Материал отправлен в Telegram.</p>{% elif sent == 'error' %}<p class="alert alert-danger" role="alert">Не удалось отправить материал в Telegram.</p>{% endif %}
 {% if rows %}
-<div class="table-responsive"><table class="table table-vcenter">
+<div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
   <thead><tr><th>Префикс</th><th>Название</th><th>Тип</th><th>Статус</th><th>Ссылок</th><th>Выдач за 30 дней</th><th>Проверка</th></tr></thead>
   <tbody>{% for magnet, links, delivered in rows %}
     <tr><td><code>{{ magnet.prefix }}</code></td><td><a href="/admin/attribution/magnets/{{ magnet.id }}">{{ magnet.name }}</a></td>
@@ -13,6 +13,6 @@
       <td>{{ 'Активен' if magnet.is_active else 'Неактивен' }}</td><td>{{ links }}</td><td>{{ delivered }}</td>
       <td><form method="post" action="/admin/attribution/magnets/{{ magnet.id }}/preview">{{ csrf(csrf_token) }}<button type="submit" class="btn btn-outline-secondary">Отправить мне</button></form></td></tr>
   {% endfor %}</tbody>
-</table></div>
-{% else %}<p>Лид-магнитов пока нет.</p>{% endif %}
+</table></div></div>
+{% else %}<p class="card card-body text-secondary">Лид-магнитов пока нет.</p>{% endif %}
 {% endblock %}
