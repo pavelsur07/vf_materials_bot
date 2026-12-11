@@ -9,8 +9,8 @@
               aria-controls="admin-menu" aria-expanded="false" aria-label="Меню разделов">
         <span class="navbar-toggler-icon"></span>
       </button>
-      <a class="navbar-brand" href="/admin/">{% include "components/brand.html" %}</a>
-      <form class="navbar-nav flex-row ms-md-auto" method="post" action="/admin/logout">
+      <a class="navbar-brand gap-0 gap-sm-2" href="/admin/">{% include "components/brand.html" %}</a>
+      <form class="navbar-nav flex-row px-0 px-sm-2 ms-md-auto" method="post" action="/admin/logout">
         {{ csrf(csrf_token) }}
         <button type="submit" class="btn btn-ghost-secondary btn-sm">Выйти</button>
       </form>

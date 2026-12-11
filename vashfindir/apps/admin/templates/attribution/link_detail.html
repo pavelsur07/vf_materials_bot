@@ -3,7 +3,7 @@
 {% from "attribution/link_fields.html" import mutable_fields %}
 {% set page_title = link.code %}
 {% block back_link %}<div class="mb-1"><a href="/admin/attribution/links">← Реестр ссылок</a></div>{% endblock %}
-{% block actions %}<a class="btn btn-primary" href="/admin/attribution/links/new?copy={{ link.id }}">Создать копию</a>{% endblock %}
+{% block actions %}<a class="btn btn-outline-secondary" href="/admin/attribution/links/new?copy={{ link.id }}">Создать копию</a>{% endblock %}
 {% block content %}
 <div class="row g-3">
   <div class="col-12 col-lg-4">
