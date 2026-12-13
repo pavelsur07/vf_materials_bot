@@ -5,6 +5,7 @@ description = "Telegram-бот «Ваш Финдир»"
 requires-python = ">=3.12"
 dependencies = [
     "aiogram>=3.13",
+    "telethon>=1.40,<2",
     "aiohttp>=3.10",
     "aiosqlite>=0.20",
     "sqlalchemy[asyncio]>=2.0",
@@ -45,7 +46,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["aiosqlite.*", "sentry_sdk.*"]
+module = ["aiosqlite.*", "sentry_sdk.*", "telethon.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

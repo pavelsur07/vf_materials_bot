@@ -13,6 +13,7 @@
 
 - Python 3.12+, asyncio
 - aiogram 3.x (Router, F-фильтры, FSM для диалогов)
+- Telethon 1.x — MTProto для локальной утилиты apps/telegram_search, доступ к группам личного аккаунта.
 - SQLite через SQLAlchemy 2.x (async) + Alembic для миграций (одна БД на все
   процессы, WAL + busy_timeout включаются в `vashfindir/db/session.py`)
 - uv — управление зависимостями и окружением (никакого pip/poetry)

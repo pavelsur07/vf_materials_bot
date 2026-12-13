@@ -11,11 +11,19 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import PlainTextResponse
 
 from vashfindir.apps.admin.auth import AuthMiddleware
-from vashfindir.apps.admin.routes import attribution, auth_pages, leads, pages, slides
+from vashfindir.apps.admin.routes import (
+    attribution,
+    auth_pages,
+    leads,
+    pages,
+    slides,
+    telegram_search,
+)
 from vashfindir.core.config import Settings
 from vashfindir.integrations.telegram_delivery import TelegramDelivery
 from vashfindir.modules.leads.use_cases import NotifyLeadUseCase
 from vashfindir.modules.slides.use_cases import QueueSlideGenerationUseCase
+from vashfindir.modules.telegram_search.admin import AdminTelegram
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -27,11 +35,14 @@ def create_admin_app(
     slide_generation_use_case: QueueSlideGenerationUseCase | None = None,
     telegram_bot: Bot | None = None,
 ) -> FastAPI:
+    telegram_search_service = AdminTelegram(settings)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            await telegram_search_service.close()
             if telegram_bot is not None:
                 await telegram_bot.session.close()
 
@@ -43,6 +54,8 @@ def create_admin_app(
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.telegram_search = telegram_search_service
+    app.include_router(telegram_search.router)
     app.state.session_factory = session_factory
     app.state.templates = Jinja2Templates(
         directory=[TEMPLATES_DIR, Path(__file__).parents[1] / "templates"]

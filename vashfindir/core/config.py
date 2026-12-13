@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     bot_token: str = ""
+    telegram_api_id: int = Field(default=0, ge=0)
+    telegram_api_hash: SecretStr = SecretStr("")
     mode: Literal["polling", "webhook"] = "polling"
 
     channel_id: int = Field(default=0, alias="TELEGRAM_CHANNEL_ID")
@@ -73,7 +75,7 @@ class Settings(BaseSettings):
     def image_provider_configured(self) -> bool:
         return bool(self.image_provider_url.strip() and self.image_provider_api_key.strip())
 
-    @field_validator("leads_chat_id", "leads_topic_id", mode="before")
+    @field_validator("telegram_api_id", "leads_chat_id", "leads_topic_id", mode="before")
     @classmethod
     def _blank_int_to_zero(cls, value: object) -> object:
         # Пустая строка в .env (= «не задано») означает 0, а не ошибку парсинга int
