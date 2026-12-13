@@ -1,0 +1,85 @@
+{% extends "layouts/app.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'Telegram' %}
+{% macro action(name, label, style='primary') %}
+<form method="post" action="/admin/telegram/{{ name }}">
+  {{ csrf(csrf_token) }}
+  <button type="submit" class="btn btn-{{ style }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% block actions %}
+{% if connected %}{{ action('logout','Отключить аккаунт','outline-danger') }}{% endif %}
+{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if not connected %}
+<section class="card col-lg-7 mx-auto"><div class="card-body">
+  <h2 class="card-title">Личный аккаунт Telegram</h2>
+  {% if not configured %}
+  <p>Укажите TELEGRAM_API_ID и TELEGRAM_API_HASH в .env и перезапустите админку.</p>
+  {% elif pending %}
+    {% if password_needed %}
+    <form method="post" action="/admin/telegram/password" class="mb-3">
+      {{ csrf(csrf_token) }}
+      <label class="form-label" for="password">Пароль двухэтапной проверки Telegram</label>
+      <input class="form-control mb-3" id="password" type="password" name="password" autocomplete="off" required>
+      <button class="btn btn-primary" type="submit">Подтвердить</button>
+    </form>
+    {% elif qr %}
+    <p>На телефоне откройте Telegram → Настройки → Устройства → Подключить устройство. Отсканируйте код.</p>
+    <img class="d-block mb-3 img-fluid" width="270" src="data:image/png;base64,{{ qr }}" alt="QR-код входа в Telegram">
+    {% else %}<p role="status">Подключаемся к Telegram…</p>{% endif %}
+    {{ action('cancel','Отменить','secondary') }}
+  {% else %}
+    <p>После подключения все администраторы смогут читать сообщения ваших групп и искать по ним. Личные чаты и каналы в разделе не отображаются.</p>
+    {{ action('login','Подключить по QR-коду') }}
+  {% endif %}
+</div></section>
+{% elif groups %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <form class="card card-body" method="post" action="/admin/telegram/search">
+      {{ csrf(csrf_token) }}
+      <label for="query" class="form-label">Поиск по сообщениям</label>
+      <input type="search" class="form-control" id="query" name="query" placeholder="Например, ищу финансиста" value="{{ search.query or '' if search else '' }}">
+      <p class="form-hint mb-3">Оставьте поле пустым, чтобы прочитать последние сообщения.</p>
+      <label for="limit" class="form-label">Количество сообщений</label>
+      <input id="limit" type="number" class="form-control mb-3" min="1" max="100" name="limit" value="{{ search.limit if search else 20 }}" required>
+      <h2 class="card-title">Группы · {{ groups|length }}</h2>
+      <div class="overflow-auto mb-3" style="max-height:40vh">
+        {% for group in groups %}
+        <label class="form-check">
+          <input type="checkbox" class="form-check-input" name="group" value="{{ group.id }}" {% if search and group.id in search.group_ids %}checked{% endif %}>
+          <span class="form-check-label text-break">{{ group.title }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn btn-primary">Показать сообщения</button>
+    </form>
+  </div>
+  <section class="col-lg-8">
+    <div class="card">
+      <h2 class="card-header card-title">Сообщения{% if search %} · {{ messages|length }}{% endif %}</h2>
+      {% for msg in messages %}
+      <article class="card-body border-top">
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <strong class="text-break">{{ msg.group.title }}</strong>
+          <span class="text-secondary">{{ msg.date.strftime('%d.%m.%Y %H:%M UTC') }}</span>
+          {% if msg.link %}<a class="ms-auto" href="{{ msg.link }}" target="_blank" rel="noopener noreferrer">Открыть в Telegram ↗</a>{% endif %}
+        </div>
+        <div class="text-break" style="white-space:pre-wrap">{{ msg.text }}</div>
+      </article>
+      {% else %}
+      <p class="card-body text-secondary">{{ 'Сообщений не найдено.' if search else 'Выберите одну или несколько групп слева.' }}</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% elif not error %}<p>Доступных групп нет.</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if pending and not password_needed %}
+<script>setTimeout(() => location.replace('/admin/telegram'), 2500);</script>
+{% endif %}
+{% endblock %}
