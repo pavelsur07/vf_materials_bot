@@ -1,0 +1,66 @@
+{% extends "layouts/app.html" %}
+{% set page_title = recording.topic or 'Без темы' %}
+{% block back_link %}<div class="mb-1"><a href="/admin/recordings">← Все записи</a></div>{% endblock %}
+{% block content %}
+<div class="card mb-4"><div class="table-responsive">
+<table class="table table-vcenter card-table">
+  <tbody>
+    <tr><th>Начало (Москва)</th><td>{{ format_moscow(recording.started_at) }}</td></tr>
+    <tr><th>Длительность</th><td>{{ recording.duration_minutes }} мин</td></tr>
+    <tr>
+      <th>Организатор</th>
+      <td>{{ recording.host_name or '—' }}{% if recording.host_email %} · {{ recording.host_email }}{% endif %}</td>
+    </tr>
+    <tr>
+      <th>Участники</th>
+      <td>
+        {% if recording.participants %}
+        <ul class="list-unstyled mb-0">
+          {% for person in recording.participants %}
+          <li>{{ person.name or '—' }}{% if person.email %} · {{ person.email }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% elif recording.participants_synced_at %}—
+        {% else %}<span class="text-secondary">Zoom пока не отдал список участников.</span>
+        {% endif %}
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+
+<section class="card">
+  <div class="card-header"><h2 class="card-title">Файлы</h2></div>
+  {% if recording.files %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>Тип</th><th>Размер</th><th>Статус</th><th>Ошибка</th><th></th></tr></thead>
+      <tbody>
+        {% for file in recording.files %}
+        <tr>
+          <td>{{ type_labels.get(file.file_type, file.file_type or '—') }}</td>
+          <td class="text-nowrap">{{ format_size(file.size_bytes) if file.size_bytes else '—' }}</td>
+          <td><span class="status status-{{ 'green' if file.status == 'stored' else 'red' if file.status == 'failed' else 'blue' }}">
+            {{ status_labels.get(file.status, file.status) }}
+          </span></td>
+          <td class="text-break">
+            {% if file.error %}
+            <div class="text-danger">{{ file.error }}</div>
+            <small class="text-secondary">Попыток: {{ file.attempts }}, следующая — {{ format_moscow(file.next_attempt_at) }}</small>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if file.status == 'stored' %}
+            <a href="/admin/recordings/files/{{ file.id }}/open" target="_blank" rel="noopener">Открыть</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="card-body text-secondary mb-0">Файлов пока нет: Zoom ещё обрабатывает запись.</p>
+  {% endif %}
+</section>
+{% endblock %}

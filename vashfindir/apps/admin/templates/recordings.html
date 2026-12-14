@@ -1,0 +1,57 @@
+{% extends "layouts/app.html" %}
+{% set page_title = 'Записи созвонов' %}
+{% block content %}
+{% if not request.app.state.settings.recordings_configured %}
+<p class="alert alert-warning" role="alert">{{ not_configured_message }}</p>
+{% endif %}
+
+<p class="mb-3">
+  <span class="text-secondary me-2">Файлы:</span>
+  <span class="status status-green me-1">Сохранено: {{ counts.stored }}</span>
+  <span class="status status-blue me-1">Ожидает: {{ counts.pending }}</span>
+  <span class="status status-red">Ошибок: {{ counts.failed }}</span>
+</p>
+
+<section class="card">
+  {% if recordings %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead>
+        <tr>
+          <th>Начало (Москва)</th><th>Тема</th><th>Организатор</th><th>Участники</th>
+          <th>Длительность</th><th>Файлы</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for recording in recordings %}
+        {% set stored = recording.files | selectattr('status', 'equalto', 'stored') | list | length %}
+        {% set has_failed = recording.files | selectattr('status', 'equalto', 'failed') | list | length > 0 %}
+        <tr>
+          <td class="text-nowrap">{{ format_moscow(recording.started_at) }}</td>
+          <td><a href="/admin/recordings/{{ recording.id }}">{{ recording.topic or 'Без темы' }}</a></td>
+          <td>{{ recording.host_name or '—' }}</td>
+          <td>{{ recording.participants | map(attribute='name') | join(', ') | truncate(120) or '—' }}</td>
+          <td class="text-nowrap">{{ recording.duration_minutes }} мин</td>
+          <td class="text-nowrap">
+            {% if recording.files %}
+            <span class="status status-{{ 'red' if has_failed else 'green' if stored == recording.files | length else 'blue' }}">
+              {{ stored }} из {{ recording.files | length }}
+            </span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="card-body text-secondary mb-0">Пока нет записей.</p>
+  {% endif %}
+  {% if page > 1 or has_older %}
+  <div class="card-footer d-flex justify-content-between">
+    <span>{% if page > 1 %}<a href="/admin/recordings?page={{ page - 1 }}">← Новее</a>{% endif %}</span>
+    <span>{% if has_older %}<a href="/admin/recordings?page={{ page + 1 }}">Старее →</a>{% endif %}</span>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

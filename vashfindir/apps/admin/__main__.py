@@ -8,6 +8,7 @@ from vashfindir.core.config import get_settings
 from vashfindir.core.glitchtip import init_glitchtip
 from vashfindir.db.session import create_session_factory
 from vashfindir.domain.slides import default_slide_style
+from vashfindir.integrations.s3_storage import create_s3_storage
 from vashfindir.integrations.telegram import TelegramChannelAdapter
 from vashfindir.modules.leads.use_cases import NotifyLeadUseCase
 from vashfindir.modules.slides.use_cases import QueueSlideGenerationUseCase
@@ -43,6 +44,7 @@ def main() -> None:
         lead_notify_use_case=lead_notify_use_case,
         slide_generation_use_case=slide_generation_use_case,
         telegram_bot=telegram_bot,
+        recordings_storage=create_s3_storage(settings) if settings.recordings_configured else None,
     )
     uvicorn.run(app, host=settings.admin_host, port=settings.admin_port)
 

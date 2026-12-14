@@ -16,10 +16,12 @@ from vashfindir.apps.admin.routes import (
     auth_pages,
     leads,
     pages,
+    recordings,
     slides,
     telegram_search,
 )
 from vashfindir.core.config import Settings
+from vashfindir.integrations.s3_storage import S3Storage
 from vashfindir.integrations.telegram_delivery import TelegramDelivery
 from vashfindir.modules.leads.use_cases import NotifyLeadUseCase
 from vashfindir.modules.slides.use_cases import QueueSlideGenerationUseCase
@@ -34,6 +36,7 @@ def create_admin_app(
     lead_notify_use_case: NotifyLeadUseCase | None = None,
     slide_generation_use_case: QueueSlideGenerationUseCase | None = None,
     telegram_bot: Bot | None = None,
+    recordings_storage: S3Storage | None = None,
 ) -> FastAPI:
     telegram_search_service = AdminTelegram(settings)
 
@@ -62,6 +65,7 @@ def create_admin_app(
     )
     app.state.lead_notify_use_case = lead_notify_use_case
     app.state.slide_generation_use_case = slide_generation_use_case
+    app.state.recordings_storage = recordings_storage
     app.state.attribution_delivery = (
         TelegramDelivery(telegram_bot, settings.attribution_magnet_dir)
         if telegram_bot is not None
@@ -87,6 +91,7 @@ def create_admin_app(
     app.include_router(pages.router)
     app.include_router(leads.router)
     app.include_router(slides.router)
+    app.include_router(recordings.router)
     app.include_router(attribution.router)
 
     @app.get("/admin/health")
