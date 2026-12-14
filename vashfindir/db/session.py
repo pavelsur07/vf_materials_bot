@@ -24,7 +24,9 @@ def _apply_pragmas(engine: AsyncEngine) -> None:
 
 
 def create_engine() -> AsyncEngine:
-    engine = create_async_engine(get_settings().database_url)
+    # hide_parameters: текст ошибки БД попадает в логи, jobs.last_error и GlitchTip,
+    # а в значениях строк — персональные данные (имена, email, темы встреч).
+    engine = create_async_engine(get_settings().database_url, hide_parameters=True)
     _apply_pragmas(engine)
     return engine
 
