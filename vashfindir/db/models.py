@@ -16,7 +16,7 @@ from sqlalchemy import (
     func,
     true,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -214,3 +214,65 @@ class AttributionAdminChallenge(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     approved_by: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class Recording(Base):
+    __tablename__ = "recordings"
+    __table_args__ = (
+        UniqueConstraint("source", "external_id", name="uq_recording_source_external"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))
+    external_id: Mapped[str] = mapped_column(String(128))
+    topic: Mapped[str] = mapped_column(String(255))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    duration_minutes: Mapped[int] = mapped_column(default=0)
+    host_name: Mapped[str | None] = mapped_column(String(255))
+    host_email: Mapped[str | None] = mapped_column(String(255))
+    participants_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # Коллекции читает только админка (свежая сессия на запрос); domain работает
+    # явными запросами, поэтому после массовых delete/insert они не обновляются.
+    files: Mapped[list["RecordingFile"]] = relationship(
+        lazy="selectin", order_by="RecordingFile.id"
+    )
+    participants: Mapped[list["RecordingParticipant"]] = relationship(
+        lazy="selectin", order_by="RecordingParticipant.name"
+    )
+
+
+class RecordingFile(Base):
+    __tablename__ = "recording_files"
+    __table_args__ = (
+        UniqueConstraint("recording_id", "external_id", name="uq_recording_file_external"),
+        CheckConstraint(
+            "status IN ('pending', 'stored', 'failed')", name="ck_recording_file_status"
+        ),
+        Index("ix_recording_files_due", "status", "next_attempt_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    external_id: Mapped[str] = mapped_column(String(128))
+    file_type: Mapped[str] = mapped_column(String(32))
+    file_extension: Mapped[str] = mapped_column(String(8))
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    download_url: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    storage_key: Mapped[str | None] = mapped_column(Text)
+    stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RecordingParticipant(Base):
+    __tablename__ = "recording_participants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255))
