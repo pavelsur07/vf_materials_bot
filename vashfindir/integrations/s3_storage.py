@@ -1,0 +1,60 @@
+import asyncio
+import mimetypes
+from pathlib import Path
+from typing import Any
+
+import boto3
+from botocore.config import Config
+
+from vashfindir.core.config import Settings
+
+
+class S3Storage:
+    """Приватный бакет S3-совместимого хранилища; boto3 блокирующий — только в потоке."""
+
+    def __init__(self, client: Any, bucket: str) -> None:
+        self._client = client
+        self._bucket = bucket
+
+    async def upload_file(self, path: Path, key: str) -> None:
+        content_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
+        # upload_file сам делит большой файл на части и повторяет упавшие.
+        await asyncio.to_thread(
+            self._client.upload_file,
+            str(path),
+            self._bucket,
+            key,
+            ExtraArgs={"ContentType": content_type},
+        )
+
+    async def size(self, key: str) -> int:
+        head = await asyncio.to_thread(self._client.head_object, Bucket=self._bucket, Key=key)
+        return int(head["ContentLength"])
+
+    def presigned_url(self, key: str, *, expires_in: int) -> str:
+        # Подпись считается локально, без обращения к хранилищу.
+        return str(
+            self._client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self._bucket, "Key": key},
+                ExpiresIn=expires_in,
+            )
+        )
+
+
+def create_s3_storage(settings: Settings) -> S3Storage:
+    client = boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint_url,
+        region_name=settings.s3_region,
+        aws_access_key_id=settings.s3_access_key_id,
+        aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
+        # boto3 1.36+ по умолчанию шлёт контрольные суммы, которые S3-совместимые
+        # хранилища вне AWS могут отклонять.
+        config=Config(
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
+    return S3Storage(client, settings.s3_bucket)
