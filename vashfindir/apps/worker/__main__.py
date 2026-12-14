@@ -14,7 +14,10 @@ from vashfindir.apps.worker.handlers import (
     HANDLERS,
     Handler,
     build_handlers,
+    build_recordings_handler,
+    build_recordings_use_case,
     recover_interrupted_work,
+    schedule_recordings_sync,
 )
 from vashfindir.core.config import Settings, get_settings
 from vashfindir.core.glitchtip import init_glitchtip
@@ -22,6 +25,7 @@ from vashfindir.db.session import create_session_factory
 from vashfindir.domain.attribution.bitrix_queue import BITRIX_JOB
 from vashfindir.domain.attribution.summary import SUMMARY_JOB, enqueue_daily_summary
 from vashfindir.domain.jobs import claim_due_job, complete_job, ensure_scheduled, fail_job, utcnow
+from vashfindir.domain.recordings import RECORDINGS_SYNC_JOB
 from vashfindir.integrations.bitrix24 import BitrixClient
 from vashfindir.integrations.image_generator_factory import create_image_generator
 from vashfindir.integrations.telegram_delivery import TelegramDelivery
@@ -55,7 +59,7 @@ async def run_loop(
                 async with session_factory() as session:
                     await reconcile(session)
             except Exception:
-                logger.exception("Could not reconcile attribution jobs")
+                logger.exception("Could not reconcile scheduled jobs")
         async with session_factory() as session:
             job = await claim_due_job(session)
         if job is None:
@@ -88,7 +92,12 @@ async def _run(settings: Settings) -> None:
         http_session = await stack.enter_async_context(ClientSession())
         image_generator = create_image_generator(settings, http_session)
         handlers = build_handlers(image_generator)
-        reconcile = None
+        reconcilers: list[Callable[[AsyncSession], Awaitable[None]]] = []
+        if settings.recordings_configured:
+            handlers[RECORDINGS_SYNC_JOB] = build_recordings_handler(
+                build_recordings_use_case(settings, http_session)
+            )
+            reconcilers.append(schedule_recordings_sync)
         if settings.attribution_enabled:
             notifications = None
             if settings.bot_token:
@@ -115,8 +124,13 @@ async def _run(settings: Settings) -> None:
                             utcnow(),
                         )
 
-            reconcile = reconcile_attribution
-        await run_loop(stop, handlers, reconcile)
+            reconcilers.append(reconcile_attribution)
+
+        async def reconcile(session: AsyncSession) -> None:
+            for step in reconcilers:
+                await step(session)
+
+        await run_loop(stop, handlers, reconcile if reconcilers else None)
 
 
 def main() -> None:

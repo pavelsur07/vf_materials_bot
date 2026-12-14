@@ -5,10 +5,13 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from pathlib import Path
 
+from aiohttp import ClientSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vashfindir.core.config import Settings
 from vashfindir.db.models import Job
-from vashfindir.domain.jobs import enqueue_job, fail_interrupted_jobs, utcnow
+from vashfindir.domain.jobs import enqueue_job, ensure_scheduled, fail_interrupted_jobs, utcnow
+from vashfindir.domain.recordings import RECORDINGS_SYNC_INTERVAL, RECORDINGS_SYNC_JOB
 from vashfindir.domain.slide_images import normalize_slide_png
 from vashfindir.domain.slides import (
     GENERATE_SLIDE_JOB_TYPE,
@@ -25,6 +28,9 @@ from vashfindir.domain.slides import (
 from vashfindir.domain.stats import count_users
 from vashfindir.integrations.image_generator import ImageGenerator
 from vashfindir.integrations.mock_image_generator import MockImageGenerator
+from vashfindir.integrations.s3_storage import create_s3_storage
+from vashfindir.integrations.zoom import ZoomClient
+from vashfindir.modules.recordings.use_cases import SyncRecordingsUseCase
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +130,40 @@ def build_handlers(image_generator: ImageGenerator) -> dict[str, Handler]:
         await _generate_slide(job, session, image_generator)
 
     return {DAILY_STATS: _daily_stats, GENERATE_SLIDE_JOB_TYPE: generate_slide}
+
+
+def build_recordings_use_case(
+    settings: Settings, http_session: ClientSession
+) -> SyncRecordingsUseCase:
+    return SyncRecordingsUseCase(
+        ZoomClient(
+            http_session,
+            account_id=settings.zoom_account_id,
+            client_id=settings.zoom_client_id,
+            client_secret=settings.zoom_client_secret,
+        ),
+        create_s3_storage(settings),
+        lookback_days=settings.recordings_sync_lookback_days,
+        tmp_dir=Path(settings.recordings_tmp_dir),
+    )
+
+
+def build_recordings_handler(use_case: SyncRecordingsUseCase) -> Handler:
+    async def sync_recordings(job: Job, session: AsyncSession) -> None:
+        if await use_case.execute(session):
+            # Файлы ещё остались: следующий запуск сразу, но через очередь — между
+            # запусками worker выполняет другие задачи (слайды, Bitrix24).
+            await enqueue_job(session, RECORDINGS_SYNC_JOB)
+            await session.commit()
+
+    return sync_recordings
+
+
+async def schedule_recordings_sync(session: AsyncSession) -> None:
+    # Вызывается при каждой сверке, а не из самой задачи: упавший запуск не
+    # повторяется сам, и цепочка опроса иначе оборвалась бы на первой ошибке.
+    await ensure_scheduled(session, RECORDINGS_SYNC_JOB, RECORDINGS_SYNC_INTERVAL)
+    await session.commit()
 
 
 HANDLERS = build_handlers(MockImageGenerator())
