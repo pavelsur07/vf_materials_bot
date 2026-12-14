@@ -22,6 +22,8 @@
 - Pillow (PIL) — чтение, валидация и нормализация PNG-изображений
 - qrcode — локальная генерация QR PNG для deep links.
 - cryptography (Fernet) — шифрование вебхука Bitrix24, сохранённого из админки.
+- boto3 — клиент S3-совместимого хранилища для архива записей созвонов; вызовы
+  только через asyncio.to_thread.
 - sentry-sdk — отправка ошибок в GlitchTip/Sentry
 - FastAPI + uvicorn + Jinja2 — веб-сервисы (`vashfindir/apps/admin/`,
   `vashfindir/apps/api/`, отдельные процессы)

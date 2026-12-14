@@ -61,6 +61,19 @@ class Settings(BaseSettings):
     image_provider_retry_attempts: int = Field(default=2, ge=1, le=5)
     image_provider_retry_backoff_seconds: float = Field(default=1.0, ge=0)
 
+    # Архив записей созвонов: Zoom → S3. Модуль включается, когда заполнены все
+    # параметры Zoom и S3 (см. recordings_configured); отдельного флага нет.
+    zoom_account_id: str = ""
+    zoom_client_id: str = ""
+    zoom_client_secret: SecretStr = SecretStr("")
+    s3_endpoint_url: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: SecretStr = SecretStr("")
+    recordings_sync_lookback_days: int = Field(default=3, ge=1, le=30)
+    recordings_tmp_dir: str = "./data/tmp/recordings"
+
     database_url: str = "sqlite+aiosqlite:///./data/vf_materials_bot.db"
 
     glitchtip_dsn: str = ""
@@ -74,6 +87,20 @@ class Settings(BaseSettings):
     @property
     def image_provider_configured(self) -> bool:
         return bool(self.image_provider_url.strip() and self.image_provider_api_key.strip())
+
+    @property
+    def recordings_configured(self) -> bool:
+        values = (
+            self.zoom_account_id,
+            self.zoom_client_id,
+            self.zoom_client_secret.get_secret_value(),
+            self.s3_endpoint_url,
+            self.s3_region,
+            self.s3_bucket,
+            self.s3_access_key_id,
+            self.s3_secret_access_key.get_secret_value(),
+        )
+        return all(value.strip() for value in values)
 
     @field_validator("telegram_api_id", "leads_chat_id", "leads_topic_id", mode="before")
     @classmethod

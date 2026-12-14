@@ -61,3 +61,29 @@ def test_image_provider_configured_requires_url_and_api_key() -> None:
 def test_image_provider_rejects_invalid_settings(value: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate(value)
+
+
+RECORDINGS = {
+    "zoom_account_id": "acc",
+    "zoom_client_id": "cid",
+    "zoom_client_secret": "sec",
+    "s3_endpoint_url": "https://storage.yandexcloud.net",
+    "s3_region": "ru-central1",
+    "s3_bucket": "vf-recordings",
+    "s3_access_key_id": "key",
+    "s3_secret_access_key": "secret",
+}
+
+
+def test_recordings_configured_requires_every_zoom_and_s3_field() -> None:
+    assert Settings.model_validate(RECORDINGS).recordings_configured is True
+    assert Settings.model_validate({}).recordings_configured is False
+    for name in RECORDINGS:
+        assert Settings.model_validate({**RECORDINGS, name: " "}).recordings_configured is False
+
+
+def test_recordings_sync_lookback_defaults_and_bounds() -> None:
+    assert Settings.model_validate({}).recordings_sync_lookback_days == 3
+    for bad in (0, 31):
+        with pytest.raises(ValidationError):
+            Settings.model_validate({"recordings_sync_lookback_days": bad})
