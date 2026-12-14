@@ -201,6 +201,8 @@ uv run python -m vashfindir.apps.bot      # запустить бота (polling
 uv run python -m vashfindir.apps.admin    # запустить админку (нужен ADMIN_SECRET_KEY)
 uv run python -m vashfindir.apps.api      # запустить API (нужен API_TOKEN/LEAD_API_TOKEN)
 uv run python -m vashfindir.apps.worker   # запустить воркер (нужен WORKER_ENABLED=true)
+uv run python -m vashfindir.apps.worker.backfill_recordings 2024-01-01  # разово завести
+                                   # карточки записей Zoom с даты; файлы перенесёт воркер
 uv run ruff check --fix .          # линт
 uv run ruff format .               # форматирование
 uv run mypy vashfindir/            # типы
