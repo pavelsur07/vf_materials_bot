@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import shutil
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from vashfindir.domain.recordings import (
     SYNC_BATCH_FILES,
     ParticipantData,
     get_recording,
+    last_sync_at,
     list_due_files,
     mark_file_failed,
     mark_file_stored,
@@ -28,6 +30,11 @@ logger = logging.getLogger(__name__)
 
 ZOOM_SOURCE = "zoom"
 _ZOOM_FILE_READY = "completed"
+# Сколько дней простоя опрос догоняет сам; за более старым — команда загрузки истории.
+MAX_CATCH_UP_DAYS = 30
+# ponytail: фиксированный запас под SQLite и логи на том же диске; вынести в настройки,
+# если диск сервера меньше или временный каталог переедет на отдельный том
+_DISK_RESERVE_BYTES = 1 << 30
 
 
 class SyncRecordingsUseCase:
@@ -49,19 +56,42 @@ class SyncRecordingsUseCase:
     async def execute(self, session: AsyncSession) -> bool:
         """Сверить последние дни и перенести пачку файлов; True — файлы ещё остались."""
         today = utcnow().date()
-        await self.discover(
-            session, date_from=today - timedelta(days=self._lookback_days), date_to=today
-        )
+        date_from = today - timedelta(days=self._lookback_days)
+        last_sync = await last_sync_at(session)
+        if last_sync is not None and last_sync.date() < date_from:
+            # Опрос простаивал дольше обычного окна (worker был выключен, Zoom
+            # отказывал): догоняем с последнего успешного запуска, иначе записи
+            # за время простоя не попали бы в архив никогда.
+            oldest = today - timedelta(days=MAX_CATCH_UP_DAYS)
+            if last_sync.date() < oldest:
+                logger.warning(
+                    "Recordings sync was idle for more than %s days; older recordings need "
+                    "python -m vashfindir.apps.worker.backfill_recordings <date>",
+                    MAX_CATCH_UP_DAYS,
+                )
+            date_from = max(last_sync.date(), oldest)
+        await self.discover(session, date_from=date_from, date_to=today)
         return await self.transfer(session)
 
     async def discover(
-        self, session: AsyncSession, *, date_from: date, date_to: date
+        self,
+        session: AsyncSession,
+        *,
+        date_from: date,
+        date_to: date,
+        include_inactive: bool = False,
     ) -> DiscoveryResult:
-        """Завести карточки и файлы за период, ничего не скачивая."""
+        """Завести карточки и файлы за период, ничего не скачивая.
+
+        include_inactive — обойти и деактивированных пользователей Zoom (для истории).
+        """
         try:
-            users = await self._zoom.list_users()
+            users = await self._zoom.list_users(include_inactive=include_inactive)
         except ZoomError as error:
             raise UseCaseError(f"zoom: {error}") from error
+        if not users:
+            # У аккаунта всегда есть владелец: пустой список — сбой, а не «записей нет».
+            raise UseCaseError("zoom: no users returned")
 
         found = 0
         failed_users: list[str] = []
@@ -84,16 +114,19 @@ class SyncRecordingsUseCase:
                 await self._register(session, user, meeting)
             found += len(meetings)
 
-        if users and len(failed_users) == len(users):
+        if len(failed_users) == len(users):
             raise UseCaseError(f"zoom: all users failed: {last_error}")
         return DiscoveryResult(recordings=found, failed_users=failed_users)
 
     async def transfer(self, session: AsyncSession) -> bool:
-        """Перенести до SYNC_BATCH_FILES файлов; True — остались ещё, нужен новый запуск."""
+        """Перенести до SYNC_BATCH_FILES файлов; True — стоит сразу запустить ещё раз."""
         due = await list_due_files(session, now=utcnow(), limit=SYNC_BATCH_FILES + 1)
+        stored = 0
         for file in due[:SYNC_BATCH_FILES]:
-            await self._transfer_file(session, file)
-        return len(due) > SYNC_BATCH_FILES
+            stored += await self._transfer_file(session, file)
+        # Если не перенеслось ничего, сбой общий (S3, права Zoom): немедленный повтор
+        # без пауз перекачал бы впустую весь архив. Следующий запуск — по расписанию.
+        return stored > 0 and len(due) > SYNC_BATCH_FILES
 
     async def _register(
         self, session: AsyncSession, user: ZoomUser, meeting: ZoomMeetingRecording
@@ -140,7 +173,7 @@ class SyncRecordingsUseCase:
         )
         await session.commit()
 
-    async def _transfer_file(self, session: AsyncSession, file: RecordingFile) -> None:
+    async def _transfer_file(self, session: AsyncSession, file: RecordingFile) -> bool:
         # ponytail: файл целиком на диске; при нехватке места — потоковая multipart-загрузка
         path = self._tmp_dir / f"{file.id}.part"
         try:
@@ -148,7 +181,12 @@ class SyncRecordingsUseCase:
             if recording is None:
                 raise UseCaseError("recording is missing")
             key = storage_key(recording, file)
-            await asyncio.to_thread(self._tmp_dir.mkdir, parents=True, exist_ok=True)
+            # Каталог только для владельца: во время переноса в нём лежит запись целиком.
+            await asyncio.to_thread(self._tmp_dir.mkdir, mode=0o700, parents=True, exist_ok=True)
+            free = (await asyncio.to_thread(shutil.disk_usage, self._tmp_dir)).free
+            if free < file.size_bytes + _DISK_RESERVE_BYTES:
+                # Заполненный диск остановил бы запись в SQLite у всех сервисов.
+                raise UseCaseError(f"not enough disk space: need={file.size_bytes}, free={free}")
             size = await self._zoom.download(file.download_url, path)
             if file.size_bytes and file.size_bytes != size:
                 raise UseCaseError(f"size mismatch: zoom={file.size_bytes}, downloaded={size}")
@@ -161,8 +199,10 @@ class SyncRecordingsUseCase:
             # Любой сбой переноса — повод повторить позже, а не уронить всю пачку.
             logger.warning("Recording file %s transfer failed: %s", file.id, exc)
             await mark_file_failed(session, file, str(exc), now=utcnow())
+            return False
         finally:
             await asyncio.to_thread(path.unlink, missing_ok=True)
+        return True
 
 
 def _naive_utc(value: datetime) -> datetime:

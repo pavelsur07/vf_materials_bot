@@ -1,3 +1,4 @@
+import stat
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -7,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vashfindir.core.exceptions import UseCaseError
 from vashfindir.db.models import Recording, RecordingFile, RecordingParticipant
-from vashfindir.domain.jobs import utcnow
+from vashfindir.domain.jobs import complete_job, enqueue_job, utcnow
+from vashfindir.domain.recordings import RECORDINGS_SYNC_JOB
 from vashfindir.integrations.zoom import (
     ZoomError,
     ZoomMeetingRecording,
@@ -15,8 +17,31 @@ from vashfindir.integrations.zoom import (
     ZoomRecordingFile,
     ZoomUser,
 )
+from vashfindir.modules.recordings import use_cases
 from vashfindir.modules.recordings.dto import DiscoveryResult
 from vashfindir.modules.recordings.use_cases import SyncRecordingsUseCase
+
+
+class _DiskUsage:
+    def __init__(self, free: int) -> None:
+        self.free = free
+
+
+@pytest.fixture(autouse=True)
+def _plenty_of_disk_space(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Тесты не должны зависеть от того, сколько места на диске у разработчика.
+    monkeypatch.setattr(use_cases.shutil, "disk_usage", lambda _path: _DiskUsage(free=1 << 40))
+
+
+async def _done_sync(session: AsyncSession, *, days_ago: int) -> None:
+    job = await enqueue_job(
+        session, RECORDINGS_SYNC_JOB, run_at=utcnow() - timedelta(days=days_ago)
+    )
+    await complete_job(session, job)
+
+
+def _mode(path: Path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
 
 
 # Синхронные обёртки: тестовым двойникам незачем уводить работу с файлами в поток.
@@ -37,6 +62,7 @@ class FakeZoom:
         self.users = [
             ZoomUser(id="u1", email="anna@example.com", first_name="Анна", last_name="Иванова")
         ]
+        self.inactive_users: list[ZoomUser] = []
         self.recordings: dict[str, list[ZoomMeetingRecording]] = {}
         self.participants: dict[str, list[ZoomParticipant]] = {}
         self.content: dict[str, bytes] = {}
@@ -49,10 +75,10 @@ class FakeZoom:
         self.participant_calls = 0
         self.requested: list[tuple[str, date, date]] = []
 
-    async def list_users(self) -> list[ZoomUser]:
+    async def list_users(self, *, include_inactive: bool = False) -> list[ZoomUser]:
         if self.users_error:
             raise ZoomError(self.users_error)
-        return self.users
+        return self.users + (self.inactive_users if include_inactive else [])
 
     async def list_recordings(
         self, user_id: str, *, date_from: date, date_to: date
@@ -363,11 +389,96 @@ async def test_sync_fails_when_users_cannot_be_listed(
         await use_case.execute(session)
 
 
-async def test_account_without_users_is_not_an_error(session: AsyncSession, tmp_path: Path) -> None:
+async def test_account_without_users_is_an_error(session: AsyncSession, tmp_path: Path) -> None:
+    # У аккаунта Zoom всегда есть владелец: пустой список — признак сбоя, а не «записей нет».
     use_case, zoom, _ = _setup(tmp_path)
     zoom.users = []
 
+    with pytest.raises(UseCaseError, match="no users"):
+        await use_case.execute(session)
+
+
+async def test_failed_batch_does_not_ask_for_an_immediate_rerun(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    # Иначе при сломанном S3 worker без пауз перекачал бы весь архив Zoom впустую.
+    use_case, zoom, storage = _setup(tmp_path)
+    zoom.recordings["u1"] = [_meeting([_zoom_file(zoom, f"f{n}") for n in range(7)])]
+    storage.fail = True
+
     assert await use_case.execute(session) is False
+    assert zoom.downloads == 5
+
+
+async def test_file_larger_than_free_disk_space_is_not_downloaded(
+    session: AsyncSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_case, zoom, _ = _setup(tmp_path)
+    monkeypatch.setattr(use_cases.shutil, "disk_usage", lambda _path: _DiskUsage(free=1 << 20))
+
+    await use_case.execute(session)
+
+    files = await _files(session)
+    assert zoom.downloads == 0 and {f.status for f in files} == {"failed"}
+    assert files[0].error is not None and files[0].error.startswith("not enough disk space")
+
+
+async def test_temp_directory_is_private(session: AsyncSession, tmp_path: Path) -> None:
+    use_case, zoom, storage = _setup(tmp_path)
+    use_case = SyncRecordingsUseCase(zoom, storage, lookback_days=3, tmp_dir=tmp_path / "rec")  # type: ignore[arg-type]
+
+    await use_case.execute(session)
+
+    assert _mode(tmp_path / "rec") == 0o700
+
+
+async def test_sync_catches_up_after_an_outage(session: AsyncSession, tmp_path: Path) -> None:
+    use_case, zoom, _ = _setup(tmp_path)
+    today = utcnow().date()
+    await _done_sync(session, days_ago=10)
+
+    await use_case.execute(session)
+
+    assert zoom.requested == [("u1", today - timedelta(days=10), today)]
+
+
+async def test_catch_up_is_capped_at_thirty_days(
+    session: AsyncSession, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    use_case, zoom, _ = _setup(tmp_path)
+    today = utcnow().date()
+    await _done_sync(session, days_ago=90)
+
+    await use_case.execute(session)
+
+    assert zoom.requested == [("u1", today - timedelta(days=30), today)]
+    assert "backfill_recordings" in caplog.text
+
+
+async def test_recent_sync_keeps_the_usual_lookback(session: AsyncSession, tmp_path: Path) -> None:
+    use_case, zoom, _ = _setup(tmp_path)
+    today = utcnow().date()
+    await _done_sync(session, days_ago=0)
+
+    await use_case.execute(session)
+
+    assert zoom.requested == [("u1", today - timedelta(days=3), today)]
+
+
+async def test_history_discovery_includes_deactivated_users(
+    session: AsyncSession, tmp_path: Path
+) -> None:
+    use_case, zoom, _ = _setup(tmp_path)
+    zoom.inactive_users = [ZoomUser(id="u9", first_name="Борис")]
+    zoom.recordings["u9"] = [_meeting([_zoom_file(zoom, "f9")], uuid="uuid-9")]
+    period = {"date_from": date(2024, 1, 1), "date_to": date(2026, 12, 14)}
+
+    assert (await use_case.discover(session, **period)).recordings == 1
+    result = await use_case.discover(session, **period, include_inactive=True)
+
+    assert result == DiscoveryResult(recordings=2, failed_users=[])
+    hosts = (await session.scalars(select(Recording.host_name).order_by(Recording.id))).all()
+    assert hosts == ["Анна Иванова", "Борис"]
 
 
 async def test_discover_registers_history_without_downloading(

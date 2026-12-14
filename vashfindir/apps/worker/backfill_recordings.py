@@ -27,7 +27,10 @@ logger = logging.getLogger(__name__)
 async def backfill(use_case: SyncRecordingsUseCase, session: AsyncSession, date_from: date) -> int:
     """Завести карточки с date_from до сегодня; вернуть код завершения процесса."""
     try:
-        result = await use_case.discover(session, date_from=date_from, date_to=utcnow().date())
+        # С деактивированными пользователями: записи бывших сотрудников тоже в облаке Zoom.
+        result = await use_case.discover(
+            session, date_from=date_from, date_to=utcnow().date(), include_inactive=True
+        )
     except UseCaseError as error:
         logger.error("Загрузка истории не выполнена: %s", error)
         return 1

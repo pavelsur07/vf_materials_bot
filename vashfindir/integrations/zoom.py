@@ -76,8 +76,15 @@ class ZoomClient:
         self._token = ""
         self._token_expires_at = 0.0
 
-    async def list_users(self) -> list[ZoomUser]:
-        rows = await self._paged(URL(f"{_API_URL}/users"), {"status": "active"}, "users")
+    async def list_users(self, *, include_inactive: bool = False) -> list[ZoomUser]:
+        """Активные пользователи; include_inactive добавляет деактивированных.
+
+        Записи бывших сотрудников остаются в облаке Zoom, поэтому для истории нужны и они.
+        """
+        url = URL(f"{_API_URL}/users")
+        rows = await self._paged(url, {"status": "active"}, "users")
+        if include_inactive:
+            rows += await self._paged(url, {"status": "inactive"}, "users")
         return _parse(ZoomUser, rows)
 
     async def list_recordings(
@@ -170,8 +177,11 @@ class ZoomClient:
                 query["next_page_token"] = page_token
             document = await self._get(url, query)
             chunk = document.get(key)
-            if isinstance(chunk, list):
-                rows.extend(chunk)
+            if not isinstance(chunk, list):
+                # Успешный ответ без списка (заглушка, чужая страница) — это сбой,
+                # а не «записей нет»: иначе пропуск остался бы незамеченным.
+                raise ZoomError("invalid_response")
+            rows.extend(chunk)
             next_token = document.get("next_page_token")
             if not isinstance(next_token, str) or not next_token:
                 return rows
@@ -180,15 +190,21 @@ class ZoomClient:
             page_token = next_token
 
     async def _get(self, url: URL, params: dict[str, str]) -> dict[str, Any]:
-        token = await self._access_token()
-        status, document = await self._json(
-            self._session.get,
-            url,
-            params=params,
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=_API_TIMEOUT,
-            allow_redirects=False,
-        )
+        for attempt in (1, 2):
+            token = await self._access_token()
+            status, document = await self._json(
+                self._session.get,
+                url,
+                params=params,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=_API_TIMEOUT,
+                allow_redirects=False,
+            )
+            if status != 401 or attempt == 2:
+                break
+            # Zoom может отозвать токен раньше срока — например, когда его перевыпустил
+            # другой процесс (worker и команда истории): один повтор с новым токеном.
+            self._token = ""
         if 200 <= status < 300:
             return document
         detail = _detail(document.get("message")).replace(token, "***")

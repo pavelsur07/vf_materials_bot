@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 DAILY_STATS = "daily_stats"
 DAILY_STATS_INTERVAL = timedelta(days=1)
+RECORDINGS_RERUN_DELAY = timedelta(seconds=10)
 
 Handler = Callable[[Job, AsyncSession], Awaitable[None]]
 
@@ -151,9 +152,12 @@ def build_recordings_use_case(
 def build_recordings_handler(use_case: SyncRecordingsUseCase) -> Handler:
     async def sync_recordings(job: Job, session: AsyncSession) -> None:
         if await use_case.execute(session):
-            # Файлы ещё остались: следующий запуск сразу, но через очередь — между
-            # запусками worker выполняет другие задачи (слайды, Bitrix24).
-            await enqueue_job(session, RECORDINGS_SYNC_JOB)
+            # Файлы ещё остались: следующий запуск почти сразу, но через очередь.
+            # Задержка длиннее интервала сверки пропускает вперёд задачи, которые
+            # сверка создаёт между запусками (Bitrix24, сводки), а не только слайды.
+            await enqueue_job(
+                session, RECORDINGS_SYNC_JOB, run_at=utcnow() + RECORDINGS_RERUN_DELAY
+            )
             await session.commit()
 
     return sync_recordings

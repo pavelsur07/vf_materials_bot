@@ -6,8 +6,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vashfindir.db.models import Recording, RecordingFile, RecordingParticipant
-from vashfindir.domain.jobs import utcnow
+from vashfindir.db.models import Job, Recording, RecordingFile, RecordingParticipant
+from vashfindir.domain.jobs import JobStatus, utcnow
 
 RECORDINGS_SYNC_JOB = "recordings_sync"
 RECORDINGS_SYNC_INTERVAL = timedelta(minutes=15)
@@ -78,9 +78,12 @@ async def upsert_recording_file(
         )
     )
     if existing is not None:
-        # Ссылка Zoom может смениться, пока файл ещё не перенесён; сохранённому она не нужна.
+        # Пока файл не перенесён, Zoom может сменить ссылку или пересобрать сам файл
+        # (тогда меняется и размер, с которым сверяется скачанное). У сохранённого
+        # файла размер уже фактический.
         if existing.status != RecordingFileStatus.STORED:
             existing.download_url = download_url
+            existing.size_bytes = size_bytes
         return existing
     file = RecordingFile(
         recording_id=recording.id,
@@ -176,6 +179,16 @@ async def list_recordings(
         .offset(offset)
     )
     return list(result)
+
+
+async def last_sync_at(session: AsyncSession) -> datetime | None:
+    """Плановое время последнего успешно завершённого опроса; None — ещё не было."""
+    result: datetime | None = await session.scalar(
+        select(func.max(Job.run_at)).where(
+            Job.type == RECORDINGS_SYNC_JOB, Job.status == JobStatus.DONE
+        )
+    )
+    return result
 
 
 async def count_files_by_status(session: AsyncSession) -> dict[str, int]:

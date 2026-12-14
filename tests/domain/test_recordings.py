@@ -4,12 +4,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vashfindir.db.models import Recording, RecordingFile, RecordingParticipant
-from vashfindir.domain.jobs import utcnow
+from vashfindir.domain.jobs import complete_job, enqueue_job, utcnow
 from vashfindir.domain.recordings import (
+    RECORDINGS_SYNC_JOB,
     ParticipantData,
     count_files_by_status,
     get_recording,
     get_recording_file,
+    last_sync_at,
     list_due_files,
     list_recordings,
     mark_file_failed,
@@ -78,6 +80,43 @@ async def test_upsert_file_does_not_reset_stored_file(session: AsyncSession) -> 
     assert (again.status, again.storage_key, again.stored_at is not None) == ("stored", "k", True)
     assert again.download_url == "https://zoom.example/f1-new"
     assert len((await session.scalars(select(RecordingFile))).all()) == 1
+
+
+async def test_upsert_file_refreshes_expected_size_until_stored(session: AsyncSession) -> None:
+    # Zoom может пересобрать файл (например, транскрипт): со старым размером
+    # сверка падала бы на каждой попытке.
+    recording = await _recording(session)
+    file = await _file(session, recording)
+
+    again = await upsert_recording_file(
+        session,
+        recording,
+        external_id="f1",
+        file_type="MP4",
+        file_extension="MP4",
+        size_bytes=12,
+        download_url="https://zoom.example/f1",
+    )
+    assert (again.id, again.size_bytes) == (file.id, 12)
+
+    await mark_file_stored(session, file, storage_key="k", size_bytes=12)
+    await _file(session, recording)  # Zoom снова сообщает 10
+
+    assert file.size_bytes == 12
+
+
+async def test_last_sync_is_the_latest_completed_job(session: AsyncSession) -> None:
+    assert await last_sync_at(session) is None
+    old = await enqueue_job(session, RECORDINGS_SYNC_JOB, run_at=datetime(2026, 12, 1, 8, 0))
+    new = await enqueue_job(session, RECORDINGS_SYNC_JOB, run_at=datetime(2026, 12, 5, 8, 0))
+    await enqueue_job(
+        session, RECORDINGS_SYNC_JOB, run_at=datetime(2026, 12, 9, 8, 0)
+    )  # не выполнена
+    other = await enqueue_job(session, "daily_stats", run_at=datetime(2026, 12, 12, 8, 0))
+    for job in (old, new, other):
+        await complete_job(session, job)
+
+    assert await last_sync_at(session) == datetime(2026, 12, 5, 8, 0)
 
 
 async def test_failed_file_is_due_only_after_retry_delay(session: AsyncSession) -> None:

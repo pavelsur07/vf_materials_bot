@@ -56,7 +56,9 @@ async def test_handler_requeues_itself_when_files_remain(session: AsyncSession) 
     use_case.execute.assert_awaited_once_with(session)
     assert not session.in_transaction()  # новая задача зафиксирована, а не ждёт коммита
     pending = await _pending_jobs(session)
-    assert len(pending) == 1 and pending[0].run_at <= utcnow()
+    assert len(pending) == 1
+    # Небольшая задержка пропускает вперёд задачи, которые сверка создаёт между запусками.
+    assert timedelta(0) < pending[0].run_at - utcnow() <= timedelta(seconds=10)
     assert pending[0].id != job.id
 
 

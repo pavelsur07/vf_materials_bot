@@ -29,7 +29,7 @@ async def test_backfill_discovers_from_given_date_until_today(
     assert await backfill(use_case, session, date(2024, 1, 1)) == 0
 
     use_case.discover.assert_awaited_once_with(
-        session, date_from=date(2024, 1, 1), date_to=utcnow().date()
+        session, date_from=date(2024, 1, 1), date_to=utcnow().date(), include_inactive=True
     )
     assert "3" in caplog.text
 

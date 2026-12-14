@@ -233,12 +233,9 @@ async def test_participant_uuid_is_double_encoded_only_when_zoom_requires() -> N
     [(401, "authorization_failed"), (429, "rate_limited"), (400, "http_400")],
 )
 async def test_api_errors_carry_code_and_zoom_message(status: int, code: str) -> None:
-    session = _session(
-        _response(
-            status,
-            {"code": 4711, "message": "does not contain scopes:[user:read:list_users:admin]"},
-        )
-    )
+    denied = {"code": 4711, "message": "does not contain scopes:[user:read:list_users:admin]"}
+    # Два ответа: после 401 запрос один раз повторяется с новым токеном.
+    session = _session(_response(status, denied), _response(status, denied))
 
     with pytest.raises(ZoomError) as error:
         await _client(session).list_users()
@@ -248,18 +245,64 @@ async def test_api_errors_carry_code_and_zoom_message(status: int, code: str) ->
     assert "tok" not in str(error.value)
 
 
-async def test_token_is_refetched_after_401() -> None:
+async def test_request_is_retried_once_with_fresh_token_after_401() -> None:
+    # Zoom может отозвать токен раньше срока, например когда его перевыпустил другой процесс.
     session = _session(
         _response(401, {"code": 124, "message": "Invalid access token."}),
-        _response(payload={"users": []}),
+        _response(payload={"users": [{"id": "u1"}]}),
+    )
+
+    users = await _client(session).list_users()
+
+    assert [u.id for u in users] == ["u1"]
+    assert session.post.call_count == 2 and session.get.call_count == 2
+
+
+async def test_second_401_in_a_row_is_an_authorization_failure() -> None:
+    denied = {"code": 124, "message": "Invalid access token."}
+    session = _session(
+        _response(401, denied), _response(401, denied), _response(payload={"users": []})
     )
     client = _client(session)
 
-    with pytest.raises(ZoomError):
+    with pytest.raises(ZoomError) as error:
         await client.list_users()
-    assert await client.list_users() == []
 
-    assert session.post.call_count == 2
+    assert error.value.code == "authorization_failed"
+    assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize("payload", [{}, {"users": None}, {"users": "oops"}])
+async def test_success_without_the_expected_list_is_an_invalid_response(
+    payload: dict[str, Any],
+) -> None:
+    # Иначе страница-заглушка с кодом 200 выглядела бы как «записей нет».
+    session = _session(_response(payload=payload))
+
+    with pytest.raises(ZoomError, match="^invalid_response$"):
+        await _client(session).list_users()
+
+
+async def test_success_with_non_json_body_is_an_invalid_response() -> None:
+    page = _response(content_type="text/html")
+    page.json = AsyncMock(side_effect=ValueError("not json"))
+    session = _session(page)
+
+    with pytest.raises(ZoomError, match="^invalid_response$"):
+        await _client(session).list_participants("abc")
+
+
+async def test_list_users_can_include_deactivated_users() -> None:
+    session = _session(
+        _response(payload={"users": [{"id": "u1"}]}),
+        _response(payload={"users": [{"id": "u9"}]}),
+    )
+
+    users = await _client(session).list_users(include_inactive=True)
+
+    assert [u.id for u in users] == ["u1", "u9"]
+    statuses = [call.kwargs["params"]["status"] for call in session.get.call_args_list]
+    assert statuses == ["active", "inactive"]
 
 
 async def test_network_error_hides_details() -> None:
