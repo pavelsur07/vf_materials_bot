@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from aiohttp import ClientError, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
 from pydantic import BaseModel, SecretStr, ValidationError
 from yarl import URL
 
@@ -20,6 +20,7 @@ _PAGE_SIZE = "300"
 _WINDOW = timedelta(days=28)
 _TOKEN_MARGIN_SECONDS = 60
 _CHUNK_SIZE = 1 << 20
+_MAX_REDIRECTS = 5
 _DETAIL_MAX_LENGTH = 300
 
 
@@ -117,34 +118,44 @@ class ZoomClient:
 
     async def download(self, url: str, dest: Path) -> int:
         """Скачать файл записи в dest, вернуть число записанных байт."""
-        token = await self._access_token()
+        target: str | URL = url
+        headers = {"Authorization": f"Bearer {await self._access_token()}"}
         try:
-            # Перенаправления включены: Zoom отдаёт файл с другого хоста, и aiohttp
-            # сам снимает Authorization при переходе на чужой origin.
-            async with self._session.get(
-                url,
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=_DOWNLOAD_TIMEOUT,
-            ) as response:
-                if response.status == 401:
-                    self._token = ""
-                    raise ZoomError("authorization_failed")
-                if not 200 <= response.status < 300:
-                    raise ZoomError(f"http_{response.status}")
-                if response.content_type == "text/html":
-                    # Без прав Zoom отвечает 200 и страницей входа вместо файла.
-                    raise ZoomError("download_not_authorized")
-                size = 0
-                handle = await asyncio.to_thread(dest.open, "wb")
-                try:
-                    async for chunk in response.content.iter_chunked(_CHUNK_SIZE):
-                        await asyncio.to_thread(handle.write, chunk)
-                        size += len(chunk)
-                finally:
-                    await asyncio.to_thread(handle.close)
-                return size
+            # Переходы делаем сами: Zoom перенаправляет на подписанную ссылку, а aiohttp
+            # перекодирует Location (%2F → /), подпись не сходится, и хранилище отвечает 403.
+            for _ in range(_MAX_REDIRECTS):
+                async with self._session.get(
+                    target, headers=headers, timeout=_DOWNLOAD_TIMEOUT, allow_redirects=False
+                ) as response:
+                    if 300 <= response.status < 400 and "Location" in response.headers:
+                        location = URL(response.headers["Location"], encoded=True)
+                        target = response.url.join(location)
+                        if target.origin() != response.url.origin():
+                            headers = {}
+                        continue
+                    return await self._save(response, dest)
         except (ClientError, TimeoutError):
             raise ZoomError("network_error") from None
+        raise ZoomError("too_many_redirects")
+
+    async def _save(self, response: ClientResponse, dest: Path) -> int:
+        if response.status == 401:
+            self._token = ""
+            raise ZoomError("authorization_failed")
+        if not 200 <= response.status < 300:
+            raise ZoomError(f"http_{response.status}")
+        if response.content_type == "text/html":
+            # Без прав Zoom отвечает 200 и страницей входа вместо файла.
+            raise ZoomError("download_not_authorized")
+        size = 0
+        handle = await asyncio.to_thread(dest.open, "wb")
+        try:
+            async for chunk in response.content.iter_chunked(_CHUNK_SIZE):
+                await asyncio.to_thread(handle.write, chunk)
+                size += len(chunk)
+        finally:
+            await asyncio.to_thread(handle.close)
+        return size
 
     async def _access_token(self) -> str:
         if self._token and time.monotonic() < self._token_expires_at:

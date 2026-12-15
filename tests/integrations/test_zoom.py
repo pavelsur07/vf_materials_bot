@@ -5,7 +5,8 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp import ClientConnectionError
+from aiohttp import ClientConnectionError, ClientSession, web
+from aiohttp.test_utils import TestServer
 from pydantic import SecretStr
 
 from vashfindir.integrations.zoom import ZoomClient, ZoomError
@@ -350,3 +351,50 @@ async def test_download_network_error_hides_details(tmp_path: Path) -> None:
 
     with pytest.raises(ZoomError, match="^network_error$"):
         await _client(session).download("https://zoom.us/rec/download/x", tmp_path / "1.part")
+
+
+async def test_download_follows_signed_redirect_unchanged_and_without_token(tmp_path: Path) -> None:
+    # Настоящий HTTP-клиент: на моках не видно, что aiohttp перекодирует Location и ломает подпись.
+    signed = "/replay/a%2Fb?Policy=x%2Cy%2Fz&Signature=s~1"
+    seen: list[tuple[str, str | None]] = []
+
+    async def storage(request: web.Request) -> web.Response:
+        seen.append((request.raw_path, request.headers.get("Authorization")))
+        return web.Response(body=b"hello", content_type="application/octet-stream")
+
+    async def zoom(request: web.Request) -> web.Response:
+        seen.append((request.raw_path, request.headers.get("Authorization")))
+        return web.Response(
+            status=302, headers={"Location": str(storage_server.make_url("/"))[:-1] + signed}
+        )
+
+    storage_app, zoom_app = web.Application(), web.Application()
+    storage_app.router.add_get("/{tail:.*}", storage)
+    zoom_app.router.add_get("/{tail:.*}", zoom)
+    dest = tmp_path / "1.part"
+    async with (
+        TestServer(storage_app) as storage_server,
+        TestServer(zoom_app) as zoom_server,
+        ClientSession() as session,
+    ):
+        client = _client(session)
+        client._token, client._token_expires_at = "tok", float("inf")
+        assert await client.download(str(zoom_server.make_url("/rec/1")), dest) == 5
+
+    assert dest.read_bytes() == b"hello"
+    assert seen == [("/rec/1", "Bearer tok"), (signed, None)]
+
+
+async def test_download_stops_on_redirect_loop(tmp_path: Path) -> None:
+    async def loop(request: web.Request) -> web.Response:
+        return web.Response(status=302, headers={"Location": "/again"})
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", loop)
+    async with TestServer(app) as server, ClientSession() as session:
+        client = _client(session)
+        client._token, client._token_expires_at = "tok", float("inf")
+        with pytest.raises(ZoomError) as error:
+            await client.download(str(server.make_url("/rec/1")), tmp_path / "1.part")
+
+    assert error.value.code == "too_many_redirects"
