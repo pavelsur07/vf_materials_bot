@@ -3,7 +3,11 @@ from collections.abc import AsyncIterator
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from vashfindir.core.config import Settings
 from vashfindir.db.models import Base
+
+# Тесты не читают .env разработчика: там боевые ключи, и с ними тест уходит в настоящие сервисы.
+Settings.model_config["env_file"] = None
 
 
 @pytest_asyncio.fixture
