@@ -9,6 +9,14 @@ from botocore.config import Config
 from vashfindir.core.config import Settings
 
 
+def _content_type(key: str) -> str:
+    content_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
+    if content_type.startswith("text/") or content_type == "application/json":
+        # Без кодировки браузер открывает русский текст как Windows-1251.
+        return f"{content_type}; charset=utf-8"
+    return content_type
+
+
 class S3Storage:
     """Приватный бакет S3-совместимого хранилища; boto3 блокирующий — только в потоке."""
 
@@ -17,14 +25,13 @@ class S3Storage:
         self._bucket = bucket
 
     async def upload_file(self, path: Path, key: str) -> None:
-        content_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
         # upload_file сам делит большой файл на части и повторяет упавшие.
         await asyncio.to_thread(
             self._client.upload_file,
             str(path),
             self._bucket,
             key,
-            ExtraArgs={"ContentType": content_type},
+            ExtraArgs={"ContentType": _content_type(key)},
         )
 
     async def size(self, key: str) -> int:
@@ -36,7 +43,11 @@ class S3Storage:
         return str(
             self._client.generate_presigned_url(
                 "get_object",
-                Params={"Bucket": self._bucket, "Key": key},
+                Params={
+                    "Bucket": self._bucket,
+                    "Key": key,
+                    "ResponseContentType": _content_type(key),
+                },
                 ExpiresIn=expires_in,
             )
         )

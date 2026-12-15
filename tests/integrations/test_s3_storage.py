@@ -1,6 +1,8 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from vashfindir.core.config import Settings
 from vashfindir.integrations.s3_storage import S3Storage, create_s3_storage
 
@@ -37,6 +39,12 @@ async def test_upload_sets_content_type_from_extension(tmp_path: Path) -> None:
         "ContentType": "application/octet-stream"
     }
 
+    await storage.upload_file(path, "recordings/2026/12/1/4.vtt")
+
+    assert client.upload_file.call_args.kwargs["ExtraArgs"] == {
+        "ContentType": "text/vtt; charset=utf-8"
+    }
+
 
 async def test_size_reads_content_length() -> None:
     client = MagicMock()
@@ -48,15 +56,26 @@ async def test_size_reads_content_length() -> None:
     client.head_object.assert_called_once_with(Bucket="vf-recordings", Key="k")
 
 
-def test_presigned_url_is_a_get_with_ttl() -> None:
+@pytest.mark.parametrize(
+    ("key", "content_type"),
+    [
+        ("r/2.mp4", "video/mp4"),
+        ("r/4.vtt", "text/vtt; charset=utf-8"),
+        ("r/5.txt", "text/plain; charset=utf-8"),
+        ("r/6.json", "application/json; charset=utf-8"),
+    ],
+)
+def test_presigned_url_is_a_get_with_ttl_and_content_type(key: str, content_type: str) -> None:
     client = MagicMock()
     client.generate_presigned_url.return_value = "https://signed"
     storage = S3Storage(client, "vf-recordings")
 
-    assert storage.presigned_url("k", expires_in=600) == "https://signed"
+    assert storage.presigned_url(key, expires_in=600) == "https://signed"
 
     client.generate_presigned_url.assert_called_once_with(
-        "get_object", Params={"Bucket": "vf-recordings", "Key": "k"}, ExpiresIn=600
+        "get_object",
+        Params={"Bucket": "vf-recordings", "Key": key, "ResponseContentType": content_type},
+        ExpiresIn=600,
     )
 
 
