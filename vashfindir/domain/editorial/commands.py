@@ -166,6 +166,7 @@ async def submit(
                 body_sha256=digest(data.body),
                 input_json=data.model_dump_json(exclude_none=False),
                 model=settings.editorial_text_model,
+                prompt_version="v2",
             )
         )
     else:

@@ -392,3 +392,59 @@ async def test_single_site_token_from_env(monkeypatch):
             assert (await api.get(url)).status_code == 401
             assert (await api.get(url, headers={"X-API-Token": "rotated"})).status_code == 200
     await engine.dispose()
+
+
+async def test_repair_clipped_fields_only(env):
+    _, factory, generation, _ = env
+    broken = FIELDS | {"excerpt": "Анонс с обрывом на", "meta_description": "я" * 171}
+    generation.text.generate.side_effect = [
+        TextResult(content=json.dumps(broken)),
+        TextResult(
+            content=json.dumps(
+                {
+                    "excerpt": FIELDS["excerpt"],
+                    "meta_description": FIELDS["meta_description"],
+                    "title": "Подмена",
+                }
+            )
+        ),
+    ]
+    await prepare(env)
+    first, repair = generation.text.generate.await_args_list
+    assert "maxLength" not in first.args[3]["properties"]["excerpt"]
+    assert set(repair.args[3]["required"]) == {"excerpt", "meta_description"}
+    assert "Повторная редактура" in repair.args[1]
+    async with factory() as s:
+        assert (await s.scalars(select(GenerationAttempt.prompt_version))).all() == ["v2", "v2"]
+
+
+async def test_stop_after_second_incomplete_answer(env):
+    api, _, generation, _ = env
+    generation.text.generate.return_value = TextResult(
+        content=json.dumps(FIELDS | {"title": "Услуги для"})
+    )
+    response = await api.post(PATH, json=ARTICLE, headers=headers())
+    with pytest.raises(EditorialError):
+        await run_next(env)
+    result = (await api.get(response.json()["status_url"])).json()
+    assert result["status"] == "failed" and result["error"]["code"] == "invalid_model_output"
+    assert "suggestions" not in result
+    assert generation.text.generate.await_count == 2
+
+
+async def test_queued_v1_and_historical_results(env):
+    api, factory, generation, _ = env
+    response = await api.post(PATH, json=ARTICLE, headers=headers())
+    async with factory() as s:
+        await s.execute(update(EditorialPreparation).values(prompt_version="v1", model="old-model"))
+        await s.commit()
+    await run_next(env)
+    call = generation.text.generate.call_args
+    assert call.args[0] == "old-model"
+    assert call.args[3]["properties"]["excerpt"]["maxLength"] == 300
+    async with factory() as s:
+        old = json.dumps(FIELDS | {"excerpt": "Незаконченный текст и"})
+        await s.execute(update(EditorialPreparation).values(suggestions_json=old))
+        await s.commit()
+    saved = (await api.get(response.json()["status_url"])).json()
+    assert saved["suggestions"]["excerpt"] == "Незаконченный текст и"

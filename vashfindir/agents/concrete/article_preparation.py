@@ -3,6 +3,7 @@ import json
 from pydantic import ValidationError
 
 from vashfindir.agents.base import AgentResult, BaseAgent
+from vashfindir.agents.concrete.editorial_quality import TEXT_FIELDS, GeneratedSuggestions
 from vashfindir.domain.editorial.contracts import Suggestions
 from vashfindir.integrations.text_generator import TextGenerator, TextResult
 
@@ -14,9 +15,9 @@ class ArticleResult(AgentResult):
 
 
 class ArticlePreparationAgent(BaseAgent):
-    name = "article_preparation"
-
-    def __init__(self, generator: TextGenerator, prompt: str):
+    def __init__(self, generator: TextGenerator, prompt: str, *, version: str = "v2"):
+        self.name = f"article_preparation:{version}"
+        self.version = version
         self.generator = generator
         self.prompt = prompt
 
@@ -26,7 +27,18 @@ class ArticlePreparationAgent(BaseAgent):
         for key in retained:
             del schema["properties"][key]
             schema["required"].remove(key)
-        response = await self.generator.generate(context["model"], self.prompt, query, schema)
+        prompt = self.prompt
+        if self.version == "v2":
+            # Validate the original answer locally instead of forcing a cut in mid-word.
+            for field in TEXT_FIELDS:
+                if field in schema["properties"]:
+                    schema["properties"][field].pop("maxLength")
+        if "retained" in context:
+            prompt += (
+                "\nПовторная редактура. Перепиши только запрошенные поля короче, "
+                "без обрывов, незакрытых скобок, кавычек и редакторских пометок."
+            )
+        response = await self.generator.generate(context["model"], prompt, query, schema)
         try:
             values = json.loads(response.content)
         except ValueError:
@@ -36,7 +48,7 @@ class ArticlePreparationAgent(BaseAgent):
         values = {k: v for k, v in values.items() if k in Suggestions.model_fields}
         values.update(retained)
         try:
-            result = Suggestions.model_validate(values)
+            result = GeneratedSuggestions.model_validate(values)
         except ValidationError as exc:
             invalid = {err["loc"][0] for err in exc.errors() if err["loc"]}
             retained = {

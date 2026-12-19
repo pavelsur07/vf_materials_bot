@@ -24,8 +24,10 @@ async def build_editorial(
         settings.editorial_timeout_seconds,
     )
     agents = AgentRegistry()
-    prompt = await asyncio.to_thread((directory / "preparation/v1.md").read_text, encoding="utf-8")
-    agents.register(ArticlePreparationAgent(text, prompt))
+    for version in ("v1", "v2"):
+        path = directory / "preparation" / f"{version}.md"
+        prompt = await asyncio.to_thread(path.read_text, encoding="utf-8")
+        agents.register(ArticlePreparationAgent(text, prompt, version=version))
     images = OpenAICompatibleImageGenerator(
         http,
         url=settings.image_provider_url,

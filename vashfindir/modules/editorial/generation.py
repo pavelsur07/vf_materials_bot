@@ -109,11 +109,13 @@ class GenerateEditorialUseCase:
         row.started_at = utcnow()
         await session.commit()
         try:
-            if row.prompt_version != "v1":
-                raise EditorialError("internal_error")
             if isinstance(row, EditorialCover):
+                if row.prompt_version != "v1":
+                    raise EditorialError("internal_error")
                 await self._cover(session, row)
             else:
+                if row.prompt_version not in {"v1", "v2"}:
+                    raise EditorialError("internal_error")
                 await self._prepare(session, row)
         except EditorialError as exc:
             await finish(session, row, exc.failure.code)
@@ -123,7 +125,7 @@ class GenerateEditorialUseCase:
         await session.commit()
 
     async def _prepare(self, session: AsyncSession, row: EditorialPreparation) -> None:
-        agent = self.agents.get("article_preparation")
+        agent = self.agents.get(f"article_preparation:{row.prompt_version}")
         article = json.loads(row.input_json or "{}")
         query = json.dumps(
             {k: article.get(k) for k in ("title", "body", "body_format", "rubric")},
