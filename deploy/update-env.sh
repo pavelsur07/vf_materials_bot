@@ -11,6 +11,41 @@ SERVICE_NAME="vf-materials-bot"
 ADMIN_SERVICE_NAME="vf-materials-bot-admin"
 LOCAL_ENV=".env"
 
+# Apply a narrow patch from stdin on the target host, before the next deployment.
+# No copying secrets between hosts, no restart of unrelated services.
+if [[ "${1:-}" == "--editorial" ]]; then
+    umask 077
+    [[ -f "$LOCAL_ENV" && ! -L "$LOCAL_ENV" ]] || exit 1
+    exec 9<"$LOCAL_ENV"
+    flock -n 9
+    tmp="$(mktemp .env.editorial.XXXXXXXX)"
+    trap 'rm -f -- "$tmp"' EXIT
+    awk '
+        FILENAME == "-" {
+            if ($0 !~ /^EDITORIAL_[A-Z_]+=/ || $0 ~ /[[:cntrl:]]/) exit 2
+            key = substr($0,1,index($0,"=")-1)
+            if (key in patch) exit 2
+            patch[key]=$0
+            next
+        }
+        {
+            key = substr($0,1,index($0,"=")-1)
+            if (!(key in patch)) print
+        }
+        END {
+            if (!length(patch)) exit 2
+            for (key in patch) print patch[key]
+        }
+    ' - "$LOCAL_ENV" > "$tmp"
+    chown --reference="$LOCAL_ENV" "$tmp"
+    chmod 600 "$tmp"
+    mv -f -- "$tmp" "$LOCAL_ENV"
+    trap - EXIT
+    echo "Editorial settings updated. Restart API and worker on deployment."
+    exit 0
+fi
+[[ $# == 0 ]] || exit 2
+
 if [[ ! -f "$LOCAL_ENV" ]]; then
     echo "ERROR: $LOCAL_ENV not found in current directory"
     exit 1

@@ -20,7 +20,7 @@ async def build_editorial(
     text = TextGenerator(
         http,
         settings.editorial_text_url,
-        settings.editorial_text_api_key.get_secret_value(),
+        settings.editorial_key.get_secret_value(),
         settings.editorial_timeout_seconds,
     )
     agents = AgentRegistry()

@@ -87,3 +87,16 @@ def test_recordings_sync_lookback_defaults_and_bounds() -> None:
     for bad in (0, 31):
         with pytest.raises(ValidationError):
             Settings.model_validate({"recordings_sync_lookback_days": bad})
+
+
+def test_editorial_shared_key_requires_explicit_same_provider() -> None:
+    settings = Settings(
+        image_provider_api_key="test-key",
+        image_provider_url="https://api.openai.com/v1/images/generations",
+        editorial_text_url="https://api.openai.com/v1/chat/completions",
+    )
+    assert not settings.editorial_key.get_secret_value()
+    settings.editorial_share_image_key = True
+    assert settings.editorial_key.get_secret_value() == "test-key"
+    settings.editorial_text_url = "https://example.test/v1/chat/completions"
+    assert not settings.editorial_key.get_secret_value()

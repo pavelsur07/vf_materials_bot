@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     editorial_clients: list[EditorialClient] = Field(default_factory=list)
     editorial_text_url: str = ""
     editorial_text_api_key: SecretStr = SecretStr("")
+    editorial_share_image_key: bool = False
     editorial_text_model: str = ""
     editorial_alt_model: str = ""
     editorial_timeout_seconds: float = Field(default=90, gt=0)
@@ -62,6 +63,18 @@ class Settings(BaseSettings):
     editorial_tariff_version: str = "v1"
 
     @property
+    def editorial_key(self) -> SecretStr:
+        if not self.editorial_share_image_key:
+            return self.editorial_text_api_key
+        # Never forward the image credential to an independently configured host.
+        if (
+            self.image_provider_url == "https://api.openai.com/v1/images/generations"
+            and self.editorial_text_url == "https://api.openai.com/v1/chat/completions"
+        ):
+            return SecretStr(self.image_provider_api_key)
+        return SecretStr("")
+
+    @property
     def editorial_ready(self) -> bool:
         return bool(
             self.editorial_enabled
@@ -70,7 +83,7 @@ class Settings(BaseSettings):
             and self.editorial_text_cost
             and self.editorial_cover_cost
             and self.editorial_text_url
-            and self.editorial_text_api_key.get_secret_value()
+            and self.editorial_key.get_secret_value()
             and self.editorial_text_model
             and self.image_provider_configured
             and self.s3_endpoint_url
