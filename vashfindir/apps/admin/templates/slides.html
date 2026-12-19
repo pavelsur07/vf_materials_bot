@@ -38,7 +38,7 @@
       <tbody>
         {% for generation in generations %}
         <tr>
-          <td><a href="/admin/slides/{{ generation.id }}">#{{ generation.id }}</a></td>
+          <td><a href="/admin/slides/{{ generation.id }}{% if page > 1 %}?page={{ page }}{% endif %}">#{{ generation.id }}</a></td>
           <td><span class="status status-{{ 'green' if generation.status == 'ready' else 'red' if generation.status == 'failed' else 'blue' }}">
             {{ status_labels.get(generation.status, generation.status) }}
           </span></td>
@@ -49,6 +49,31 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+  <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="text-secondary">Показано {{ offset + 1 }}–{{ offset + generations|length }} из {{ total }}</span>
+    {% if last_page > 1 %}
+    <nav aria-label="Страницы истории генераций">
+      <ul class="pagination flex-wrap mb-0">
+        {% if page > 1 %}
+        <li class="page-item"><a class="page-link" href="/admin/slides?page={{ page - 1 }}" rel="prev">← Назад</a></li>
+        {% endif %}
+        {% for number in page_numbers %}
+        {% if not loop.first and number > loop.previtem + 1 %}
+        <li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>
+        {% endif %}
+        {% if number == page %}
+        <li class="page-item active"><span class="page-link" aria-current="page">{{ number }}</span></li>
+        {% else %}
+        <li class="page-item"><a class="page-link" href="/admin/slides?page={{ number }}">{{ number }}</a></li>
+        {% endif %}
+        {% endfor %}
+        {% if page < last_page %}
+        <li class="page-item"><a class="page-link" href="/admin/slides?page={{ page + 1 }}" rel="next">Вперёд →</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
   </div>
   {% else %}
   <p class="card-body text-secondary mb-0">Пока нет генераций.</p>

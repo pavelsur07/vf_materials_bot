@@ -403,3 +403,47 @@ def test_cover_format_survives_queue_download_and_retry(
     retry = client.post("/admin/slides/1/retry", data={"csrf_token": _extract_csrf(detail.text)})
     assert "Генерация №2" in retry.text
     assert "Обложка сайта" in retry.text
+
+
+def test_history_pages_and_detail_return_link(
+    client: TestClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def seed() -> None:
+        async with session_factory() as session:
+            for index in range(161):
+                await create_slide_generation(
+                    session,
+                    plot=f"Сюжет номер {index}",
+                    style_id=SlideStyleId.STYLE_01,
+                    style_version=2,
+                    model="mock",
+                    prompt="test",
+                    negative_prompt="",
+                    profile=slides_domain.SlideProfile.COVER
+                    if index % 2
+                    else slides_domain.SlideProfile.SLIDE,
+                )
+            await session.commit()
+
+    asyncio.run(seed())
+    _login(client)
+    first = client.get("/admin/slides").text
+    assert "Показано 1–20 из 161" in first
+    assert re.findall(r">#(\d+)</a>", first) == [str(i) for i in range(161, 141, -1)]
+    assert 'href="/admin/slides?page=2"' in first
+    assert 'href="/admin/slides?page=9"' in first
+    assert "…" in first
+    second = client.get("/admin/slides?page=2").text
+    assert "Показано 21–40 из 161" in second
+    assert 'href="/admin/slides/141?page=2"' in second
+    assert 'aria-current="page">2<' in second
+    detail = client.get("/admin/slides/141?page=2").text
+    assert 'href="/admin/slides?page=2">← Все генерации' in detail
+    assert 'href="/admin/slides/141?page=2">Обновить' in detail
+    last = client.get("/admin/slides?page=999").text
+    assert "Показано 161–161 из 161" in last
+    assert re.findall(r">#(\d+)</a>", last) == ["1"]
+    assert "Вперёд" not in last
+    for page in ("-1", "abc", "0"):
+        assert "Показано 1–20 из 161" in client.get(f"/admin/slides?page={page}").text

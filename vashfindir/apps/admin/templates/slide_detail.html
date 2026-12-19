@@ -1,7 +1,7 @@
 {% extends "layouts/app.html" %}
 {% from "components/forms.html" import csrf %}
 {% set page_title = 'Генерация №' ~ generation.id %}
-{% block back_link %}<div class="mb-1"><a href="/admin/slides">← Все генерации</a></div>{% endblock %}
+{% block back_link %}<div class="mb-1"><a href="/admin/slides{% if page > 1 %}?page={{ page }}{% endif %}">← Все генерации</a></div>{% endblock %}
 {% block content %}
 {% set status_label = status_labels.get(generation.status, generation.status) %}
 {% set status_description = status_descriptions.get(generation.status, '') %}
@@ -19,7 +19,7 @@
   <small>Страница обновится автоматически, как только статус изменится.</small>
   {% endif %}
 </div>
-<p><a href="/admin/slides/{{ generation.id }}">Обновить статус вручную</a></p>
+<p><a href="/admin/slides/{{ generation.id }}{% if page > 1 %}?page={{ page }}{% endif %}">Обновить статус вручную</a></p>
 
 <div class="card mb-4"><div class="table-responsive">
 <table class="table table-vcenter card-table">

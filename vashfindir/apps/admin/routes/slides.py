@@ -11,6 +11,7 @@ from vashfindir.domain.slides import (
     IMAGE_TARGETS,
     SlideGenerationStatus,
     SlideProfile,
+    count_slide_generations,
     get_result_slide_path,
     get_slide_generation,
     list_slide_generations,
@@ -29,6 +30,7 @@ from vashfindir.modules.slides.use_cases import QueueSlideGenerationUseCase
 
 router = APIRouter(prefix="/admin/slides")
 
+_PAGE_SIZE = 20
 _ACTIVE_STATUSES = {SlideGenerationStatus.QUEUED, SlideGenerationStatus.GENERATING}
 
 
@@ -54,18 +56,32 @@ def _optional_positive_id(value: str | None) -> int | None:
     return parsed if parsed > 0 else None
 
 
+def _page_numbers(page: int, last: int) -> list[int]:
+    start = max(1, min(page - 2, last - 4))
+    return sorted({1, *range(start, min(start + 5, last + 1)), last})
+
+
 @router.get("")
 async def slides_page(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> Response:
     created_id = _optional_positive_id(request.query_params.get("created"))
+    total = await count_slide_generations(session)
+    last = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = min(_optional_positive_id(request.query_params.get("page")) or 1, last)
+    offset = (page - 1) * _PAGE_SIZE
     return get_templates(request).TemplateResponse(
         request,
         "slides.html",
         {
             "csrf_token": issue_csrf_token(request),
-            "generations": await list_slide_generations(session, limit=50),
+            "generations": await list_slide_generations(session, limit=_PAGE_SIZE, offset=offset),
+            "total": total,
+            "offset": offset,
+            "page": page,
+            "last_page": last,
+            "page_numbers": _page_numbers(page, last),
             "profiles": IMAGE_TARGETS,
             "profile_labels": PROFILE_LABELS,
             "status_labels": SLIDE_STATUS_LABELS,
@@ -125,6 +141,7 @@ async def slide_generation_page(
         {
             "csrf_token": issue_csrf_token(request),
             "generation": generation,
+            "page": _optional_positive_id(request.query_params.get("page")) or 1,
             "profiles": IMAGE_TARGETS,
             "profile_labels": PROFILE_LABELS,
             "status_labels": SLIDE_STATUS_LABELS,

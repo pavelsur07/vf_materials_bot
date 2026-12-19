@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vashfindir.db.models import SlideGeneration
@@ -263,12 +263,18 @@ async def get_slide_generation(
     return await session.get(SlideGeneration, generation_id)
 
 
+async def count_slide_generations(session: AsyncSession) -> int:
+    return await session.scalar(select(func.count()).select_from(SlideGeneration)) or 0
+
+
 async def list_slide_generations(
     session: AsyncSession,
     limit: int = 20,
+    *,
+    offset: int = 0,
 ) -> list[SlideGeneration]:
     result = await session.scalars(
-        select(SlideGeneration).order_by(SlideGeneration.id.desc()).limit(limit)
+        select(SlideGeneration).order_by(SlideGeneration.id.desc()).offset(offset).limit(limit)
     )
     return list(result)
 
