@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from vashfindir.core.config import Settings
+from vashfindir.core.config import EditorialClient, Settings
 from vashfindir.db.models import ApiClient, EditorialCommand, EditorialCover, EditorialPreparation
 from vashfindir.domain.editorial.contracts import EditorialError, Generate, Prepare, Receipt
 from vashfindir.domain.jobs import enqueue_job, utcnow
@@ -22,10 +22,37 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def _configured_clients(settings: Settings) -> list[EditorialClient]:
+    token = settings.editorial_api_token.get_secret_value()
+    if not token.strip():
+        return settings.editorial_clients
+
+    token_digest = digest(token)
+    clients = list(settings.editorial_clients)
+    for index, client in enumerate(clients):
+        if client.id == "fin-dir-site":
+            # Keep explicit restrictions and the owner of existing preparations on rotation.
+            clients[index] = client.model_copy(update={"token_digest": token_digest})
+        elif client.token_digest == token_digest:
+            raise ValueError("editorial credentials must be distinct")
+    if not any(client.id == "fin-dir-site" for client in clients):
+        clients.append(
+            EditorialClient(
+                id="fin-dir-site",
+                token_digest=token_digest,
+                scopes=["editorial:read", "editorial:prepare", "editorial:generate_cover"],
+                daily_limit=10,
+                daily_budget=50_000,
+                variant_limit=3,
+            )
+        )
+    return clients
+
+
 async def configure_clients(session: AsyncSession, settings: Settings) -> None:
     async with session.begin():
         await session.execute(update(ApiClient).values(enabled=False))
-        for config in settings.editorial_clients:
+        for config in _configured_clients(settings):
             if config.token_digest in (digest(settings.api_token), digest(settings.lead_api_token)):
                 raise ValueError("editorial credentials must be distinct")
             values = config.model_dump()

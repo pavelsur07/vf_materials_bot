@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     api_port: int = 8083
     api_token: str = ""
     editorial_enabled: bool = False
+    editorial_api_token: SecretStr = SecretStr("")
     editorial_clients: list[EditorialClient] = Field(default_factory=list)
     editorial_text_url: str = ""
     editorial_text_api_key: SecretStr = SecretStr("")
@@ -79,7 +80,7 @@ class Settings(BaseSettings):
         return bool(
             self.editorial_enabled
             and self.worker_enabled
-            and self.editorial_clients
+            and (self.editorial_clients or self.editorial_api_token.get_secret_value().strip())
             and self.editorial_text_cost
             and self.editorial_cover_cost
             and self.editorial_text_url

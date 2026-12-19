@@ -337,3 +337,58 @@ async def test_optional_caption_uses_actual_image(env, valid):
         generation.text.generate.call_args.args[-1]
         == generation.storage.put_cover.call_args.args[1]
     )
+
+
+async def test_single_site_token_from_env(monkeypatch):
+    from vashfindir.domain.editorial.commands import configure_clients
+
+    monkeypatch.setenv("EDITORIAL_API_TOKEN", "site-secret")
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    settings = Settings(
+        editorial_enabled=True,
+        worker_enabled=True,
+        editorial_text_url="https://example.test",
+        editorial_text_api_key="test",
+        editorial_text_model="text",
+        editorial_text_cost=1,
+        editorial_cover_cost=5,
+        image_provider_url="https://example.test",
+        image_provider_api_key="test",
+        s3_endpoint_url="https://example.test",
+        s3_region="test",
+        s3_bucket="test",
+        s3_access_key_id="test",
+        s3_secret_access_key="test",
+    )
+    assert settings.editorial_ready and "site-secret" not in repr(settings)
+    app = create_api_app(settings, factory)
+    with patch("vashfindir.apps.api.app.create_s3_storage"):
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="https://site",
+                headers={"X-API-Token": "site-secret"},
+            ) as api,
+        ):
+            response = await api.post(PATH, json=ARTICLE, headers=headers())
+            assert response.status_code == 202
+            url = response.json()["status_url"]
+            async with factory() as session:
+                client = await session.get(ApiClient, "fin-dir-site")
+                assert client.token_digest == digest("site-secret")
+                assert (client.daily_limit, client.daily_budget, client.variant_limit) == (
+                    10,
+                    50000,
+                    3,
+                )
+                assert "editorial:generate_cover" in client.scopes
+            monkeypatch.setenv("EDITORIAL_API_TOKEN", "rotated")
+            async with factory() as session:
+                await configure_clients(session, Settings())
+            assert (await api.get(url)).status_code == 401
+            assert (await api.get(url, headers={"X-API-Token": "rotated"})).status_code == 200
+    await engine.dispose()
