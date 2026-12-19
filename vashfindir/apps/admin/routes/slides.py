@@ -8,7 +8,9 @@ from starlette.responses import FileResponse, RedirectResponse, Response
 from vashfindir.apps.admin.auth import SESSION_USER_KEY, issue_csrf_token, verify_csrf
 from vashfindir.apps.admin.deps import get_session, get_templates
 from vashfindir.domain.slides import (
+    IMAGE_TARGETS,
     SlideGenerationStatus,
+    SlideProfile,
     get_result_slide_path,
     get_slide_generation,
     list_slide_generations,
@@ -16,6 +18,7 @@ from vashfindir.domain.slides import (
 from vashfindir.modules.slides.dialogs import (
     GENERATION_ALREADY_RUNNING_MESSAGE,
     INVALID_PLOT_MESSAGE,
+    PROFILE_LABELS,
     SLIDE_STATUS_DESCRIPTIONS,
     SLIDE_STATUS_LABELS,
     SLIDES_DISABLED_MESSAGE,
@@ -63,6 +66,8 @@ async def slides_page(
         {
             "csrf_token": issue_csrf_token(request),
             "generations": await list_slide_generations(session, limit=50),
+            "profiles": IMAGE_TARGETS,
+            "profile_labels": PROFILE_LABELS,
             "status_labels": SLIDE_STATUS_LABELS,
             "slide_generation_enabled": _slide_generation_use_case(request) is not None,
             "created_message": (
@@ -87,7 +92,11 @@ async def create_slide_generation(
 
     form = await request.form()
     try:
-        data = SlideGenerationRequest(plot=str(form.get("plot", "")))
+        profile = SlideProfile(str(form.get("profile", SlideProfile.SLIDE)))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid image profile") from exc
+    try:
+        data = SlideGenerationRequest(plot=str(form.get("plot", "")), profile=profile)
     except ValidationError:
         return RedirectResponse(url="/admin/slides?invalid_plot=1", status_code=303)
 
@@ -116,6 +125,8 @@ async def slide_generation_page(
         {
             "csrf_token": issue_csrf_token(request),
             "generation": generation,
+            "profiles": IMAGE_TARGETS,
+            "profile_labels": PROFILE_LABELS,
             "status_labels": SLIDE_STATUS_LABELS,
             "status_descriptions": SLIDE_STATUS_DESCRIPTIONS,
             "generation_is_active": generation.status in _ACTIVE_STATUSES,
@@ -153,7 +164,9 @@ async def retry_slide_generation(
         )
 
     try:
-        data = SlideGenerationRequest(plot=generation.plot)
+        data = SlideGenerationRequest(
+            plot=generation.plot, profile=SlideProfile(generation.profile)
+        )
     except ValidationError:
         return RedirectResponse(
             url=f"/admin/slides/{generation.id}?invalid_plot=1",
@@ -182,5 +195,5 @@ async def download_slide_generation(
     return FileResponse(
         expected_path,
         media_type="image/png",
-        filename=f"slide-{generation_id}.png",
+        filename=f"{generation.profile}-{generation_id}.png",
     )

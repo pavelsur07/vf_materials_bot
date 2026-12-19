@@ -1,7 +1,7 @@
 import pytest
 
 from vashfindir.core.exceptions import UseCaseError
-from vashfindir.domain.slides import default_slide_style
+from vashfindir.domain.slides import SlideProfile, default_slide_style
 from vashfindir.modules.slides.dto import (
     SlideGenerationRequest,
     SlideGenerationResult,
@@ -57,3 +57,15 @@ def test_banking_scene_uses_reference_style_without_forbidding_interfaces(
     assert "photorealism" in result.negative_prompt
     assert "dark background" in result.negative_prompt
     assert (result.width, result.height) == (1122, 1402)
+
+
+def test_cover_changes_only_composition_and_size(use_case: PrepareSlideGenerationUseCase) -> None:
+    plot = "A portrait orientation poster on the wall"
+    slide = use_case.execute(SlideGenerationRequest(plot=plot))
+    cover = use_case.execute(SlideGenerationRequest(plot=plot, profile=SlideProfile.COVER))
+    assert cover.prompt == slide.prompt.replace(
+        "Composition: portrait orientation", "Composition: landscape orientation"
+    )
+    assert "Composition: landscape orientation" in cover.prompt
+    assert cover.negative_prompt == slide.negative_prompt
+    assert (cover.width, cover.height) == (1200, 675)

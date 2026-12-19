@@ -3,7 +3,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from vashfindir.core.exceptions import UseCaseError
 from vashfindir.db.models import SlideGeneration
 from vashfindir.domain.jobs import enqueue_job
-from vashfindir.domain.slides import GENERATE_SLIDE_JOB_TYPE, SlideStyle, create_slide_generation
+from vashfindir.domain.slides import (
+    GENERATE_SLIDE_JOB_TYPE,
+    IMAGE_TARGETS,
+    SlideStyle,
+    create_slide_generation,
+)
 from vashfindir.modules.slides.dto import SlideGenerationRequest, SlideGenerationResult
 
 
@@ -19,16 +24,18 @@ class PrepareSlideGenerationUseCase:
         if self._style.id != request.style_id:
             raise UseCaseError("slide style is not available")
 
+        target = IMAGE_TARGETS[request.profile]
         return SlideGenerationResult(
+            profile=request.profile,
             plot=request.plot,
             style_id=self._style.id,
             style_version=self._style.version,
             model=self._style.generation.model,
-            prompt=self._style.build_prompt(request.plot),
+            prompt=self._style.build_prompt(request.plot, request.profile),
             negative_prompt=self._style.negative_prompt,
             image_format=self._style.output.format,
-            width=self._style.output.width,
-            height=self._style.output.height,
+            width=target.width,
+            height=target.height,
         )
 
 
@@ -52,6 +59,7 @@ class QueueSlideGenerationUseCase:
             generation = await create_slide_generation(
                 session,
                 plot=prepared.plot,
+                profile=prepared.profile,
                 style_id=prepared.style_id,
                 style_version=prepared.style_version,
                 model=self._generation_model or prepared.model,

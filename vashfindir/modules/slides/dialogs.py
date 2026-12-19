@@ -1,4 +1,9 @@
-from vashfindir.domain.slides import SlideGenerationStatus
+from vashfindir.domain.slides import SlideGenerationStatus, SlideProfile
+
+PROFILE_LABELS = {
+    SlideProfile.SLIDE: "Слайд",
+    SlideProfile.COVER: "Обложка сайта",
+}
 
 SLIDE_STATUS_LABELS = {
     SlideGenerationStatus.QUEUED: "В очереди",
@@ -17,7 +22,7 @@ SLIDE_STATUS_DESCRIPTIONS = {
 }
 
 INVALID_PLOT_MESSAGE = "Сюжет должен содержать от 10 до 1000 символов."
-SLIDES_DISABLED_MESSAGE = "Генерация слайдов временно недоступна."
+SLIDES_DISABLED_MESSAGE = "Генерация изображений временно недоступна."
 GENERATION_ALREADY_RUNNING_MESSAGE = "Генерация уже выполняется. Дождитесь завершения."
 
 

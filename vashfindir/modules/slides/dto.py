@@ -4,6 +4,7 @@ from vashfindir.domain.slides import (
     MAX_PLOT_LENGTH,
     MIN_PLOT_LENGTH,
     SlideImageFormat,
+    SlideProfile,
     SlideStyleId,
 )
 
@@ -14,6 +15,7 @@ class SlideGenerationRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     plot: str = Field(min_length=MIN_PLOT_LENGTH, max_length=MAX_PLOT_LENGTH)
+    profile: SlideProfile = SlideProfile.SLIDE
     style_id: SlideStyleId = SlideStyleId.STYLE_01
 
     @field_validator("plot", mode="before")
@@ -28,6 +30,7 @@ class SlideGenerationResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     plot: str = Field(min_length=MIN_PLOT_LENGTH, max_length=MAX_PLOT_LENGTH)
+    profile: SlideProfile
     style_id: SlideStyleId
     style_version: int = Field(ge=1)
     model: str = Field(min_length=1)

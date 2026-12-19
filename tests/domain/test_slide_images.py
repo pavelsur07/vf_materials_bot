@@ -1,4 +1,5 @@
 from io import BytesIO
+from random import Random
 
 import pytest
 from PIL import Image, PngImagePlugin
@@ -66,3 +67,17 @@ async def test_rejects_non_png_image() -> None:
 async def test_rejects_non_positive_target_size() -> None:
     with pytest.raises(SlideImageError, match="positive"):
         await normalize_slide_png(_image_bytes((100, 100)), width=0)
+
+
+async def test_large_cover_is_compressed_to_site_limit() -> None:
+    size = (1200, 675)
+    source = BytesIO()
+    Image.frombytes("RGB", size, Random(42).randbytes(1200 * 675 * 3)).save(source, "PNG")
+    assert source.tell() > 2_000_000
+    result = await normalize_slide_png(
+        source.getvalue(), width=1200, height=675, max_bytes=2_000_000
+    )
+    assert len(result) <= 2_000_000
+    with Image.open(BytesIO(result)) as image:
+        assert image.size == size
+        image.verify()

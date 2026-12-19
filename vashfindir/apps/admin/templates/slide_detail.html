@@ -25,6 +25,8 @@
 <table class="table table-vcenter card-table">
   <tbody>
     <tr><th>Сюжет</th><td class="text-break">{{ generation.plot.splitlines() | join('<br>' | safe) }}</td></tr>
+    {% set target = profiles[generation.profile] %}
+    <tr><th>Формат</th><td>{{ profile_labels[generation.profile] }} · {{ target.width }} × {{ target.height }} px · PNG</td></tr>
     <tr><th>Стиль</th><td>{{ generation.style_id }} v{{ generation.style_version }}</td></tr>
     <tr><th>Модель</th><td>{{ generation.model }}</td></tr>
     <tr><th>Запрос провайдера</th><td>{{ generation.provider_request_id or '—' }}</td></tr>
@@ -41,7 +43,7 @@
 {% if generation.status == 'ready' %}
 <h2 class="h2">Результат</h2>
 <p>
-  <img src="/admin/slides/{{ generation.id }}/download" alt="Сгенерированный слайд"
+  <img src="/admin/slides/{{ generation.id }}/download" alt="{{ profile_labels[generation.profile] }}"
        width="320" class="img-fluid rounded border">
 </p>
 <p><a href="/admin/slides/{{ generation.id }}/download" class="btn btn-primary" download>Скачать PNG</a></p>

@@ -1,6 +1,6 @@
 {% extends "layouts/app.html" %}
 {% from "components/forms.html" import csrf %}
-{% set page_title = 'Генерация слайдов' %}
+{% set page_title = 'Генерация изображений' %}
 {% block content %}
 {% if created_message %}<p class="alert alert-success" role="status">{{ created_message }}</p>{% endif %}
 {% if invalid_plot %}<p class="alert alert-danger" role="alert">{{ invalid_plot_message }}</p>{% endif %}
@@ -12,6 +12,15 @@
 <div class="card mb-4">
   <form class="card-body" method="post" action="/admin/slides">
     {{ csrf(csrf_token) }}
+    <fieldset class="mb-3">
+      <legend class="form-label">Формат изображения</legend>
+      {% for profile, target in profiles.items() %}
+      <label class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="profile" value="{{ profile }}"{% if profile == 'slide' %} checked{% endif %}>
+        <span class="form-check-label">{{ profile_labels[profile] }} · {{ target.width }} × {{ target.height }} px{% if target.max_bytes %} · PNG до 2 МБ{% endif %}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
     <label class="form-label" for="plot">Сюжет изображения</label>
     <textarea class="form-control mb-3" id="plot" name="plot" rows="5" minlength="10" maxlength="1000" required
               placeholder="Например: финансовый директор анализирует падение выручки компании"></textarea>
@@ -25,7 +34,7 @@
   {% if generations %}
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
-      <thead><tr><th>ID</th><th>Статус</th><th>Сюжет</th><th>Создана</th></tr></thead>
+      <thead><tr><th>ID</th><th>Статус</th><th>Формат</th><th>Сюжет</th><th>Создана</th></tr></thead>
       <tbody>
         {% for generation in generations %}
         <tr>
@@ -33,6 +42,7 @@
           <td><span class="status status-{{ 'green' if generation.status == 'ready' else 'red' if generation.status == 'failed' else 'blue' }}">
             {{ status_labels.get(generation.status, generation.status) }}
           </span></td>
+          <td>{{ profile_labels[generation.profile] }}</td>
           <td>{{ generation.plot|truncate(90) }}</td>
           <td>{{ generation.created_at.strftime('%Y-%m-%d %H:%M') if generation.created_at else '—' }}</td>
         </tr>

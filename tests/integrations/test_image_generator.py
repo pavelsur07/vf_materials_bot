@@ -422,6 +422,7 @@ async def test_http_generator_does_not_retry_invalid_payload() -> None:
     [
         (1080, 1350, "1024x1536"),
         (1350, 1080, "1536x1024"),
+        (1200, 675, "1536x1024"),
         (1080, 1080, "1024x1024"),
     ],
 )

@@ -16,6 +16,24 @@ MIN_PLOT_LENGTH = 10
 MAX_PLOT_LENGTH = 1000
 
 
+class SlideProfile(StrEnum):
+    SLIDE = "slide"
+    COVER = "cover"
+
+
+class ImageTarget(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    width: int
+    height: int
+    max_bytes: int | None = None
+
+
+IMAGE_TARGETS = {
+    SlideProfile.SLIDE: ImageTarget(width=SLIDE_WIDTH, height=SLIDE_HEIGHT),
+    SlideProfile.COVER: ImageTarget(width=1200, height=675, max_bytes=2_000_000),
+}
+
+
 class SlideImageFormat(StrEnum):
     PNG = "png"
 
@@ -111,11 +129,14 @@ class SlidePromptTemplate(BaseModel):
             raise ValueError("prompt template must contain the {plot} placeholder")
         return self
 
-    def render(self, plot: str) -> str:
+    def render(self, plot: str, profile: SlideProfile = SlideProfile.SLIDE) -> str:
+        composition = self.composition
+        if profile == SlideProfile.COVER:
+            composition = composition.replace("portrait orientation", "landscape orientation", 1)
         sections = (
             ("Visual subject", plot),
             ("Style", self.style),
-            ("Composition", self.composition),
+            ("Composition", composition),
             ("Palette", self.palette),
             ("Detail level", self.detail_level),
         )
@@ -168,8 +189,8 @@ class SlideStyle(BaseModel):
     )
     postprocessing: SlidePostprocessingSpec = Field(default_factory=SlidePostprocessingSpec)
 
-    def build_prompt(self, plot: str) -> str:
-        return self.prompt_template.render(plot)
+    def build_prompt(self, plot: str, profile: SlideProfile = SlideProfile.SLIDE) -> str:
+        return self.prompt_template.render(plot, profile)
 
 
 def default_slide_style() -> SlideStyle:
@@ -216,10 +237,12 @@ async def create_slide_generation(
     model: str,
     prompt: str,
     negative_prompt: str,
+    profile: SlideProfile = SlideProfile.SLIDE,
     author: str | None = None,
 ) -> SlideGeneration:
     generation = SlideGeneration(
         plot=plot,
+        profile=profile,
         style_id=str(style_id),
         style_version=style_version,
         model=model,

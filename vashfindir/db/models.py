@@ -66,6 +66,7 @@ class SlideGeneration(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     plot: Mapped[str] = mapped_column(Text)
+    profile: Mapped[str] = mapped_column(String(32), server_default="slide")
     style_id: Mapped[str] = mapped_column(String(32), default="style_01", index=True)
     style_version: Mapped[int]
     model: Mapped[str] = mapped_column(String(128))

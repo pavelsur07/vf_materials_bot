@@ -15,8 +15,8 @@ from vashfindir.domain.recordings import RECORDINGS_SYNC_INTERVAL, RECORDINGS_SY
 from vashfindir.domain.slide_images import normalize_slide_png
 from vashfindir.domain.slides import (
     GENERATE_SLIDE_JOB_TYPE,
-    SLIDE_HEIGHT,
-    SLIDE_WIDTH,
+    IMAGE_TARGETS,
+    SlideProfile,
     fail_interrupted_slide_generations,
     get_original_slide_path,
     get_result_slide_path,
@@ -96,14 +96,17 @@ async def _generate_slide(
 
     await mark_slide_generation_generating(session, generation)
     try:
+        target = IMAGE_TARGETS[SlideProfile(generation.profile)]
         generated = await image_generator.generate(
             prompt=generation.prompt,
             negative_prompt=generation.negative_prompt,
             model=generation.model,
-            width=SLIDE_WIDTH,
-            height=SLIDE_HEIGHT,
+            width=target.width,
+            height=target.height,
         )
-        normalized = await normalize_slide_png(generated.content)
+        normalized = await normalize_slide_png(
+            generated.content, width=target.width, height=target.height, max_bytes=target.max_bytes
+        )
         original_path = get_original_slide_path(generation.id)
         result_path = get_result_slide_path(generation.id)
         await asyncio.to_thread(

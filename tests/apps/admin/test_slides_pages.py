@@ -1,11 +1,13 @@
 import asyncio
 import re
 from collections.abc import AsyncIterator, Generator
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -371,3 +373,33 @@ def test_slides_form_is_hidden_when_use_case_is_not_configured(
 
     assert response.status_code == 200
     assert 'name="plot"' not in response.text
+
+
+def test_cover_format_survives_queue_download_and_retry(
+    client: TestClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    _login(client)
+    form = client.get("/admin/slides").text
+    assert 'value="slide" checked' in form
+    assert 'value="cover"' in form
+    created = client.post(
+        "/admin/slides",
+        data={
+            "plot": PLOT,
+            "profile": "cover",
+            "csrf_token": _extract_csrf(form),
+        },
+    )
+    assert "Обложка сайта" in created.text
+    asyncio.run(_process_queued_job(session_factory))
+    download = client.get("/admin/slides/1/download")
+    assert len(download.content) <= 2_000_000
+    with Image.open(BytesIO(download.content)) as image:
+        assert image.size == (1200, 675)
+        assert image.format == "PNG"
+    assert "Обложка сайта" in client.get("/admin/slides").text.split("История генераций")[1]
+    detail = client.get("/admin/slides/1")
+    retry = client.post("/admin/slides/1/retry", data={"csrf_token": _extract_csrf(detail.text)})
+    assert "Генерация №2" in retry.text
+    assert "Обложка сайта" in retry.text

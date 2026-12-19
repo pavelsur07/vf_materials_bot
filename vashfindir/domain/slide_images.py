@@ -12,16 +12,17 @@ async def normalize_slide_png(
     *,
     width: int = SLIDE_WIDTH,
     height: int = SLIDE_HEIGHT,
+    max_bytes: int | None = None,
 ) -> bytes:
     """Validate a PNG and return a center-cropped image in the target size."""
     if not content:
         raise SlideImageError("slide image is empty")
     if width <= 0 or height <= 0:
         raise SlideImageError("slide image dimensions must be positive")
-    return await asyncio.to_thread(_normalize_slide_png, content, width, height)
+    return await asyncio.to_thread(_normalize_slide_png, content, width, height, max_bytes)
 
 
-def _normalize_slide_png(content: bytes, width: int, height: int) -> bytes:
+def _normalize_slide_png(content: bytes, width: int, height: int, max_bytes: int | None) -> bytes:
     try:
         with Image.open(BytesIO(content)) as source:
             if source.format != "PNG":
@@ -32,6 +33,12 @@ def _normalize_slide_png(content: bytes, width: int, height: int) -> bytes:
             fitted = ImageOps.fit(image, (width, height), method=Image.Resampling.LANCZOS)
             output = BytesIO()
             fitted.save(output, format="PNG", optimize=True)
+            if max_bytes is not None and output.tell() > max_bytes:
+                # Reduce the palette only if lossless compression was insufficient.
+                output = BytesIO()
+                fitted.quantize(colors=256).save(output, format="PNG", optimize=True)
+                if output.tell() > max_bytes:
+                    raise SlideImageError("PNG exceeds the file size limit")
             return output.getvalue()
     except SlideImageError:
         raise
