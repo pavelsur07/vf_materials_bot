@@ -8,6 +8,7 @@ from aiogram import Bot
 from aiohttp import ClientSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from vashfindir.apps.worker.editorial import build_editorial
 from vashfindir.apps.worker.handlers import (
     DAILY_STATS,
     DAILY_STATS_INTERVAL,
@@ -24,6 +25,7 @@ from vashfindir.core.glitchtip import init_glitchtip
 from vashfindir.db.session import create_session_factory
 from vashfindir.domain.attribution.bitrix_queue import BITRIX_JOB
 from vashfindir.domain.attribution.summary import SUMMARY_JOB, enqueue_daily_summary
+from vashfindir.domain.editorial.commands import CLEANUP, COVER, PREPARE
 from vashfindir.domain.jobs import claim_due_job, complete_job, ensure_scheduled, fail_job, utcnow
 from vashfindir.domain.recordings import RECORDINGS_SYNC_JOB
 from vashfindir.integrations.bitrix24 import BitrixClient
@@ -77,9 +79,15 @@ async def run_loop(
             async with session_factory() as session:
                 await handler(job, session)
         except Exception as exc:
-            logger.exception("Job %s (%s) failed", job.id, job.type)
+            if job.type in (PREPARE, COVER, CLEANUP):
+                # Provider and storage exception strings may include unpublished material.
+                reason = type(exc).__name__
+                logger.error("Job %s (%s) failed: %s", job.id, job.type, reason)
+            else:
+                reason = str(exc)
+                logger.exception("Job %s (%s) failed", job.id, job.type)
             async with session_factory() as session:
-                await fail_job(session, job, str(exc))
+                await fail_job(session, job, reason)
         else:
             async with session_factory() as session:
                 await complete_job(session, job)
@@ -93,6 +101,12 @@ async def _run(settings: Settings) -> None:
         image_generator = create_image_generator(settings, http_session)
         handlers = build_handlers(image_generator)
         reconcilers: list[Callable[[AsyncSession], Awaitable[None]]] = []
+        if settings.editorial_ready:
+            generation, maintenance = await build_editorial(settings, http_session)
+            handlers[PREPARE] = generation.run
+            handlers[COVER] = generation.run
+            handlers[CLEANUP] = maintenance.cleanup
+            reconcilers.append(maintenance.reconcile)
         if settings.recordings_configured:
             handlers[RECORDINGS_SYNC_JOB] = build_recordings_handler(
                 build_recordings_use_case(settings, http_session)

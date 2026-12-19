@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -9,15 +10,17 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.responses import PlainTextResponse
 
-from vashfindir.apps.api.routes import docs, leads
+from vashfindir.apps.api.routes import docs, editorial, leads
 from vashfindir.core.config import Settings
+from vashfindir.domain.editorial.commands import configure_clients
+from vashfindir.integrations.s3_storage import create_s3_storage
 from vashfindir.modules.leads.use_cases import NotifyLeadUseCase
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
 API_DESCRIPTION = (
     "Публичный API платформы «Ваш Финдир» для бизнес-интеграций. "
-    "Аутентификация — токен в заголовке `x-api-token` (принимается и legacy `x-lead-token`)."
+    "Аутентификация через `x-api-token`. Заголовок `x-lead-token` доступен только для лидов."
 )
 
 
@@ -30,6 +33,10 @@ def create_api_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
+            if settings.editorial_ready:
+                async with session_factory() as session:
+                    await configure_clients(session, settings)
+                app.state.editorial_storage = await asyncio.to_thread(create_s3_storage, settings)
             yield
         finally:
             if telegram_bot is not None:
@@ -57,6 +64,8 @@ def create_api_app(
     )
 
     app.include_router(leads.router)
+    if settings.editorial_enabled:
+        app.include_router(editorial.router)
     if docs_root:
         app.mount(
             "/api/static",

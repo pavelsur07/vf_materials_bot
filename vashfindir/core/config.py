@@ -1,7 +1,16 @@
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class EditorialClient(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9_-]{1,64}$")
+    token_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    scopes: list[Literal["editorial:read", "editorial:prepare", "editorial:generate_cover"]]
+    daily_limit: int = Field(gt=0)
+    daily_budget: int = Field(gt=0)
+    variant_limit: int = Field(gt=0)
 
 
 class Settings(BaseSettings):
@@ -39,6 +48,38 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8083
     api_token: str = ""
+    editorial_enabled: bool = False
+    editorial_clients: list[EditorialClient] = Field(default_factory=list)
+    editorial_text_url: str = ""
+    editorial_text_api_key: SecretStr = SecretStr("")
+    editorial_text_model: str = ""
+    editorial_alt_model: str = ""
+    editorial_timeout_seconds: float = Field(default=90, gt=0)
+    editorial_text_cost: int = Field(default=0, ge=0)
+    editorial_cover_cost: int = Field(default=0, ge=0)
+    editorial_alt_cost: int = Field(default=0, ge=0)
+    editorial_currency: str = Field(default="RUB", pattern="^[A-Z]{3}$")
+    editorial_tariff_version: str = "v1"
+
+    @property
+    def editorial_ready(self) -> bool:
+        return bool(
+            self.editorial_enabled
+            and self.worker_enabled
+            and self.editorial_clients
+            and self.editorial_text_cost
+            and self.editorial_cover_cost
+            and self.editorial_text_url
+            and self.editorial_text_api_key.get_secret_value()
+            and self.editorial_text_model
+            and self.image_provider_configured
+            and self.s3_endpoint_url
+            and self.s3_bucket
+            and self.s3_region
+            and self.s3_access_key_id
+            and self.s3_secret_access_key.get_secret_value()
+        )
+
     # Корень документации API: Swagger UI на <путь>, ReDoc на <путь>/redoc,
     # openapi.json на <путь>/openapi.json. «» — docs выключены. Открытый доступ
     # закрывается basic auth на nginx (креды — API_DOCS_USER/API_DOCS_PASSWORD).

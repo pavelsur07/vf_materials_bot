@@ -2,11 +2,13 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
@@ -277,3 +279,121 @@ class RecordingParticipant(Base):
     recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     email: Mapped[str | None] = mapped_column(String(255))
+
+
+class ApiClient(Base):
+    __tablename__ = "api_clients"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    token_digest: Mapped[str] = mapped_column(unique=True)
+    scopes: Mapped[list[str]] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    daily_limit: Mapped[int]
+    daily_budget: Mapped[int]
+    variant_limit: Mapped[int]
+
+
+class EditorialCommand(Base):
+    __tablename__ = "editorial_commands"
+    __table_args__ = (UniqueConstraint("operation", "resource_id"),)
+
+    client_id: Mapped[str] = mapped_column(ForeignKey("api_clients.id"), primary_key=True)
+    key: Mapped[str] = mapped_column(primary_key=True)
+    operation: Mapped[str]
+    fingerprint: Mapped[str]
+    resource_id: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(index=True)
+    purge_at: Mapped[datetime | None]
+    reserved: Mapped[int]
+    unit_cost: Mapped[int]
+    currency: Mapped[str]
+    tariff_version: Mapped[str]
+
+
+class EditorialResource:
+    id: Mapped[str] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True)
+    status: Mapped[str] = mapped_column(default="queued", index=True)
+    model: Mapped[str]
+    prompt_version: Mapped[str] = mapped_column(default="v1")
+    created_at: Mapped[datetime]
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None] = mapped_column(index=True)
+    error_code: Mapped[str | None]
+    request_id: Mapped[str | None]
+    retryable: Mapped[bool] = mapped_column(default=False)
+
+
+class EditorialPreparation(EditorialResource, Base):
+    __tablename__ = "editorial_preparations"
+    __table_args__ = (Index("ix_editorial_article", "client_id", "article_id", "created_at"),)
+
+    client_id: Mapped[str] = mapped_column(ForeignKey("api_clients.id"))
+    article_id: Mapped[str]
+    article_version: Mapped[int | None]
+    body_sha256: Mapped[str]
+    input_json: Mapped[str | None]
+    suggestions_json: Mapped[str | None]
+    next_variant: Mapped[int] = mapped_column(default=1)
+
+
+class EditorialCover(EditorialResource, Base):
+    __tablename__ = "editorial_covers"
+    __table_args__ = (
+        UniqueConstraint("preparation_id", "variant"),
+        UniqueConstraint("id", "preparation_id"),
+    )
+
+    preparation_id: Mapped[str] = mapped_column(ForeignKey("editorial_preparations.id"))
+    variant: Mapped[int]
+    approved_story: Mapped[str | None]
+    style_version: Mapped[str] = mapped_column(default="style_01-v2-landscape")
+    object_key: Mapped[str] = mapped_column(unique=True)
+    size_bytes: Mapped[int | None]
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    alt: Mapped[str | None]
+    alt_model: Mapped[str | None]
+    alt_cost: Mapped[int] = mapped_column(default=0)
+
+
+class GenerationAttempt(Base):
+    __tablename__ = "ai_generation_attempts"
+    __table_args__ = (
+        UniqueConstraint("job_id", "attempt_no"),
+        ForeignKeyConstraint(
+            ["cover_id", "preparation_id"],
+            ["editorial_covers.id", "editorial_covers.preparation_id"],
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    preparation_id: Mapped[str] = mapped_column(ForeignKey("editorial_preparations.id"))
+    cover_id: Mapped[str | None]
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
+    stage: Mapped[str]
+    attempt_no: Mapped[int]
+    provider_request_id: Mapped[str | None]
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    phase: Mapped[str]
+    started_at: Mapped[datetime]
+    finished_at: Mapped[datetime | None]
+    error_code: Mapped[str | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    amount_minor: Mapped[int | None]
+    currency: Mapped[str]
+    cost_source: Mapped[str]
+    tariff_version: Mapped[str]
+
+
+class EditorialUsage(Base):
+    __tablename__ = "editorial_usage"
+    day: Mapped[date] = mapped_column(primary_key=True)
+    currency: Mapped[str] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(primary_key=True)
+    cost_source: Mapped[str] = mapped_column(primary_key=True)
+    calls: Mapped[int]
+    amount_minor: Mapped[int]

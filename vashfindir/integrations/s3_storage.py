@@ -5,6 +5,7 @@ from typing import Any
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from vashfindir.core.config import Settings
 
@@ -33,6 +34,41 @@ class S3Storage:
             key,
             ExtraArgs={"ContentType": _content_type(key)},
         )
+
+    async def put_cover(self, key: str, data: bytes) -> None:
+        await asyncio.to_thread(
+            self._client.put_object,
+            Bucket=self._bucket,
+            Key=key,
+            Body=data,
+            ContentType="image/png",
+        )
+
+    async def read_cover(self, key: str) -> bytes:
+        def read() -> bytes:
+            body = self._client.get_object(Bucket=self._bucket, Key=key)["Body"]
+            try:
+                result = bytes(body.read(12_000_001))
+                if len(result) > 12_000_000:
+                    raise ValueError("cover too large")
+                return result
+            finally:
+                body.close()
+
+        return await asyncio.to_thread(read)
+
+    async def delete_cover(self, key: str) -> None:
+        if not key.startswith("editorial/"):
+            raise ValueError("invalid editorial object key")
+        await asyncio.to_thread(self._client.delete_object, Bucket=self._bucket, Key=key)
+
+    async def cover_size(self, key: str) -> int | None:
+        try:
+            return await self.size(key)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
+                return None
+            raise
 
     async def size(self, key: str) -> int:
         head = await asyncio.to_thread(self._client.head_object, Bucket=self._bucket, Key=key)
