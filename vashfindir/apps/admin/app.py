@@ -12,6 +12,7 @@ from starlette.responses import PlainTextResponse
 
 from vashfindir.apps.admin.auth import AuthMiddleware
 from vashfindir.apps.admin.routes import (
+    ai,
     attribution,
     auth_pages,
     leads,
@@ -91,6 +92,7 @@ def create_admin_app(
     app.include_router(pages.router)
     app.include_router(leads.router)
     app.include_router(slides.router)
+    app.include_router(ai.router)
     app.include_router(recordings.router)
     app.include_router(attribution.router)
 

@@ -1,0 +1,55 @@
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">{{ 'Последние генерации' if tab=='overview' else 'Ошибки и повторные попытки' if tab=='errors' else 'История генераций' }}</h2>
+    {% if tab=='overview' %}<a class="ms-auto" href="{{ root }}?tab=history&days={{ days }}">Вся история →</a>
+    {% else %}<span class="badge bg-secondary-lt ms-2">{{ report.total }}</span>{% endif %}
+  </div>
+  {% if report.rows %}
+  <div class="table-responsive">
+    <table class="table table-mobile-md table-vcenter card-table">
+      <thead><tr><th>Дата · UTC</th><th>Задача</th><th>Модель</th><th>Статус</th><th class="text-end">Оценка</th></tr></thead>
+      <tbody>
+      {% for row in (report.rows[:5] if tab=='overview' else report.rows) %}
+      {% set color,status = states.get(row.status,('secondary',row.status)) %}
+      <tr>
+        <td data-label="Дата · UTC" class="text-nowrap">{{ row.started.strftime('%d.%m.%Y') }} <div class="text-secondary small d-inline d-md-block">{{ row.started.strftime('%H:%M:%S') }}</div></td>
+        <td>{% if row.stage=='slides' %}<a href="/admin/slides/{{ row.resource_id }}">Изображение №{{ row.resource_id }}</a>
+        {% else %}{{ stages[row.stage] }} · №{{ row.job_id }}{% endif %}
+        <div class="text-secondary small">{{ row.client_id }}</div></td>
+        <td>{{ row.model }}<div class="text-secondary small">{{ 'Стиль' if row.stage=='slides' else 'Промпт' }} {{ row.version }}{% if row.calls %} · вызовов {{ row.calls }}{% endif %}{% if row.tokens %} · токенов {{ row.tokens }}{% endif %}</div></td>
+        <td><span class="status status-{{ color }}">{{ status }}</span>
+        {% if row.error or row.code %}
+          {% set code = row.error or row.code %}
+          <div class="small mt-1">{{ messages.get(code, 'Ошибка генерации. Откройте карточку изображения.' if code=='slide_failed' else 'Ошибка обработки.') }}</div>
+          <div class="text-secondary small">{{ code }}</div>
+        {% endif %}
+        {% if row.stage!='slides' %}<details class="small mt-1"><summary class="text-secondary">Подробности</summary>
+          {% for attempt in row.attempts %}
+          <div class="mt-2 mb-1">
+            <strong>{{ attempt.attempt_no }}. {{ stages.get(attempt.stage,attempt.stage) }}</strong> · {{ attempt.model }}
+            <div>{{ money(attempt.amount_minor,attempt.currency) if attempt.amount_minor is not none else 'Стоимость неизвестна' }}</div>
+            {% if attempt.input_tokens is not none or attempt.output_tokens is not none %}
+            <div>Токены · вход {{ attempt.input_tokens if attempt.input_tokens is not none else '—' }} · выход {{ attempt.output_tokens if attempt.output_tokens is not none else '—' }}</div>
+            {% endif %}
+            {% if attempt.error_code %}<div class="text-danger">{{ messages.get(attempt.error_code,attempt.error_code) }}</div>{% endif %}
+          </div>
+          {% endfor %}
+          <div class="text-break">Ресурс · {{ row.resource_id }}</div>
+          {% if row.detail_id %}<div class="text-break">Ошибка · {{ row.detail_id }}</div>{% endif %}
+        </details>{% endif %}</td>
+        <td data-label="Оценка" class="text-md-end text-nowrap">{{ money(row.amount,row.currency) if row.amount is not none else '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if report.pages>1 and tab!='overview' %}
+  {% set url=root ~ '?tab=' ~ tab ~ '&days=' ~ days ~ '&service=' ~ service ~ '&page=' %}
+  <div class="card-footer d-flex gap-3 align-items-center justify-content-end">
+    {% if report.page>1 %}<a href="{{ url }}{{ report.page-1 }}">← Назад</a>{% endif %}
+    <span>{{ report.page }} из {{ report.pages }}</span>
+    {% if report.page<report.pages %}<a href="{{ url }}{{ report.page+1 }}">Далее →</a>{% endif %}
+  </div>
+  {% endif %}
+  {% else %}<div class="card-body text-center text-secondary py-5">{{ 'Ошибок за этот период нет' if tab=='errors' else 'За этот период задач нет' }}</div>{% endif %}
+</section>

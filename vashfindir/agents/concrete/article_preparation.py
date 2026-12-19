@@ -27,7 +27,7 @@ class ArticlePreparationAgent(BaseAgent):
         for key in retained:
             del schema["properties"][key]
             schema["required"].remove(key)
-        prompt = self.prompt
+        prompt = context.get("prompt", self.prompt)
         if self.version == "v2":
             # Validate the original answer locally instead of forcing a cut in mid-word.
             for field in TEXT_FIELDS:

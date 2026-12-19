@@ -397,3 +397,26 @@ class EditorialUsage(Base):
     cost_source: Mapped[str] = mapped_column(primary_key=True)
     calls: Mapped[int]
     amount_minor: Mapped[int]
+
+
+class EditorialPrompt(Base):
+    __tablename__ = "editorial_prompts"
+    __table_args__ = (UniqueConstraint("stage", "revision"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    stage: Mapped[str]
+    revision: Mapped[int]
+    body: Mapped[str]
+    author: Mapped[str]
+    created_at: Mapped[datetime]
+
+
+class EditorialLimits(Base):
+    __tablename__ = "editorial_limits"
+
+    client_id: Mapped[str] = mapped_column(ForeignKey("api_clients.id"), primary_key=True)
+    daily_limit: Mapped[int]
+    daily_budget: Mapped[int]
+    variant_limit: Mapped[int]
+    author: Mapped[str]
+    updated_at: Mapped[datetime]

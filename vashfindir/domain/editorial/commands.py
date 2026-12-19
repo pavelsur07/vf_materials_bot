@@ -8,8 +8,15 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vashfindir.core.config import EditorialClient, Settings
-from vashfindir.db.models import ApiClient, EditorialCommand, EditorialCover, EditorialPreparation
+from vashfindir.db.models import (
+    ApiClient,
+    EditorialCommand,
+    EditorialCover,
+    EditorialLimits,
+    EditorialPreparation,
+)
 from vashfindir.domain.editorial.contracts import EditorialError, Generate, Prepare, Receipt
+from vashfindir.domain.editorial.settings import prompt_version
 from vashfindir.domain.jobs import enqueue_job, utcnow
 
 ROOT = "/api/v1/editorial"
@@ -149,9 +156,10 @@ async def submit(
             )
         )
     ).one()
-    if count > client.daily_limit:
+    limits = await session.get(EditorialLimits, client.id) or client
+    if count > limits.daily_limit:
         raise EditorialError("rate_limited", 429, True)
-    if currencies > 1 or (total and total > client.daily_budget):
+    if currencies > 1 or (total and total > limits.daily_budget):
         raise EditorialError("budget_exceeded", 429)
     if isinstance(data, Prepare):
         job = await enqueue_job(session, PREPARE, {"id": uid})
@@ -166,7 +174,7 @@ async def submit(
                 body_sha256=digest(data.body),
                 input_json=data.model_dump_json(exclude_none=False),
                 model=settings.editorial_text_model,
-                prompt_version="v2",
+                prompt_version=await prompt_version(session, "prepare"),
             )
         )
     else:
@@ -178,7 +186,7 @@ async def submit(
         if prep is None:
             raise EditorialError("not_found", 404)
         check_resource(prep, now, True)
-        if prep.next_variant > client.variant_limit:
+        if prep.next_variant > limits.variant_limit:
             raise EditorialError("rate_limited", 429)
         job = await enqueue_job(session, COVER, {"id": uid})
         session.add(
@@ -190,6 +198,7 @@ async def submit(
                 variant=prep.next_variant,
                 approved_story=data.approved_story,
                 model=settings.image_provider_model,
+                prompt_version=await prompt_version(session, "cover"),
                 alt_model=settings.editorial_alt_model if alt else None,
                 alt_cost=alt,
                 object_key=f"editorial/{client.id}/{prep.id}/{uid}.png",

@@ -448,3 +448,46 @@ async def test_queued_v1_and_historical_results(env):
         await s.commit()
     saved = (await api.get(response.json()["status_url"])).json()
     assert saved["suggestions"]["excerpt"] == "Незаконченный текст и"
+
+
+async def test_admin_settings_pinned_and_enforced(env):
+    from vashfindir.domain.editorial.report import get_report
+    from vashfindir.domain.editorial.settings import (
+        LimitEdit,
+        PromptEdit,
+        publish_prompt,
+        save_limits,
+    )
+
+    api, factory, generation, _ = env
+    async with factory() as s:
+        for stage in ["prepare", "cover"]:
+            assert await publish_prompt(
+                s, stage, PromptEdit(revision=0, body="Первый промпт"), "admin"
+            )
+    result = await api.post(PATH, json=ARTICLE, headers=headers())
+    async with factory() as s:
+        assert await publish_prompt(
+            s, "prepare", PromptEdit(revision=1, body="Следующий промпт"), "admin"
+        )
+    await run_next(env)
+    assert generation.text.generate.call_args.args[1] == "Первый промпт"
+    url = result.json()["status_url"] + "/covers"
+    await api.post(url, json=STORY, headers=headers())
+    await run_next(env)
+    assert (
+        generation.images.generate.call_args.kwargs["prompt"]
+        == "Первый промпт\n" + STORY["approved_story"]
+    )
+    async with factory() as s:
+        report = await get_report(s, 30, 1, False, "")
+        assert report.total == 2 and report.costs == {"RUB": 6}
+        assert report.rows[0].version == "admin-1"
+        assert report.rows[0].attempts[0].amount_minor == 5
+        await s.commit()
+        assert await save_limits(
+            s, "site", LimitEdit(daily_limit=10, daily_budget=1, variant_limit=1), "admin"
+        )
+    assert (await api.post(url, json=STORY, headers=headers())).status_code == 429
+    await prepare(env)
+    assert generation.text.generate.call_args.args[1] == "Следующий промпт"

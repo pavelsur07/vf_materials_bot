@@ -18,6 +18,7 @@ from vashfindir.domain.editorial.lifecycle import (
     received,
     record_attempt,
 )
+from vashfindir.domain.editorial.settings import custom_prompt
 from vashfindir.domain.jobs import utcnow
 from vashfindir.integrations.image_generator import ImageGenerationError, ImageGenerator
 from vashfindir.integrations.s3_storage import S3Storage
@@ -110,11 +111,13 @@ class GenerateEditorialUseCase:
         await session.commit()
         try:
             if isinstance(row, EditorialCover):
-                if row.prompt_version != "v1":
+                if row.prompt_version != "v1" and not row.prompt_version.startswith("admin-"):
                     raise EditorialError("internal_error")
                 await self._cover(session, row)
             else:
-                if row.prompt_version not in {"v1", "v2"}:
+                if row.prompt_version not in {"v1", "v2"} and not row.prompt_version.startswith(
+                    "admin-"
+                ):
                     raise EditorialError("internal_error")
                 await self._prepare(session, row)
         except EditorialError as exc:
@@ -125,13 +128,17 @@ class GenerateEditorialUseCase:
         await session.commit()
 
     async def _prepare(self, session: AsyncSession, row: EditorialPreparation) -> None:
-        agent = self.agents.get(f"article_preparation:{row.prompt_version}")
+        prompt = await custom_prompt(session, "prepare", row.prompt_version)
+        version = "v2" if prompt else row.prompt_version
+        agent = self.agents.get(f"article_preparation:{version}")
         article = json.loads(row.input_json or "{}")
         query = json.dumps(
             {k: article.get(k) for k in ("title", "body", "body_format", "rubric")},
             ensure_ascii=False,
         )
         context = {"model": row.model}
+        if prompt:
+            context["prompt"] = prompt
         for number in (1, 2):
             result, attempt = await dispatch(
                 session, row, "prepare", number, lambda: agent.run(query, context)
@@ -147,13 +154,15 @@ class GenerateEditorialUseCase:
         raise EditorialError("invalid_model_output")
 
     async def _cover(self, session: AsyncSession, row: EditorialCover) -> None:
+        prompt = await custom_prompt(session, "cover", row.prompt_version)
+        style = prompt.rstrip() + "\n" if prompt else self.cover_prompt
         result, attempt = await dispatch(
             session,
             row,
             "cover",
             1,
             lambda: self.images.generate(
-                prompt=self.cover_prompt + (row.approved_story or ""),
+                prompt=style + (row.approved_story or ""),
                 negative_prompt="",
                 model=row.model,
                 width=1536,

@@ -1,0 +1,82 @@
+{% extends "layouts/app.html" %}
+{% from "components/forms.html" import csrf %}
+{% set page_title = 'ИИ-сервисы' %}
+{% set stages = {'prepare':'Подготовка статьи', 'cover':'Обложка сайта', 'alt':'Описание изображения', 'slides':'Слайды и обложки админки'} %}
+{% set states = {'queued':('blue','В очереди'), 'running':('blue','В работе'), 'failed':('red','Ошибка'), 'outcome_unknown':('orange','Исход неизвестен'), 'succeeded':('green','Готово')} %}
+{% macro money(amount, unit) -%}
+  {{ ('%.2f'|format(amount/100))|replace('.', ',') }} {{ '₽' if unit=='RUB' else unit }}
+{%- endmacro %}
+{% macro period() %}
+{% if tab in ['overview','history','errors'] %}
+<div class="btn-group" role="group" aria-label="Период отчёта">
+{% for n,label in [(1,'Сегодня'),(7,'7 дней'),(30,'30 дней'),(90,'90 дней')] %}
+  <a class="btn btn-sm {{ 'btn-primary' if n==days else 'btn-outline-secondary' }}" href="{{ root }}?tab={{ tab }}&days={{ n }}&service={{ service }}">{{ label }}</a>
+{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+{% block actions %}<div class="d-none d-md-block">{{ period() }}</div>{% endblock %}
+{% block content %}
+<nav class="nav nav-tabs mb-4" aria-label="Разделы ИИ-сервисов">
+  {% for key,label in [('overview','Обзор'),('history','История'),('errors','Ошибки'),('prompts','Промпты'),('limits','Лимиты')] %}
+    <a class="nav-link px-1 px-sm-3{{ ' active' if key==tab }}" {% if key==tab %}aria-current="page"{% endif %} href="{{ root }}?tab={{ key }}&days={{ days }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if tab in ['overview','history','errors'] %}<div class="d-md-none mb-3">{{ period() }}</div>{% endif %}
+{% set notices = {'published':'Промпт опубликован. Новые задачи получат эту версию.', 'save':'Лимиты сохранены. Уже принятые задачи продолжат выполняться.', 'reset':'Восстановлены лимиты из конфигурации сервера.', 'stale':'Настройки изменились. Обновите страницу и проверьте текущую версию.', 'invalid':'Проверьте значения полей. Изменения не сохранены.'} %}
+{% if notice in notices %}
+<div class="alert alert-{{ 'danger' if notice in ['stale','invalid'] else 'success' }}" role="status">{{ notices[notice] }}</div>
+{% endif %}
+{% if not ready %}<div class="alert alert-warning">Редакционный API отключён или настроен не полностью. История остаётся доступной.</div>{% endif %}
+{% if tab=='prompts' %}{% include 'ai/prompts.html' %}
+{% elif tab=='limits' %}{% include 'ai/limits.html' %}
+{% else %}
+{% if tab=='overview' %}
+<div class="row row-cards mb-4">
+  {% for name,count,color,link in [('Генерации',report.total,'blue','history'),('В работе',report.active,'azure','history'),('С ошибкой',report.failed,'red','errors')] %}
+  <div class="col-6 col-lg-3"><a class="card card-link card-link-pop h-100" href="{{ root }}?tab={{ link }}&days={{ days }}">
+    <div class="card-body"><div class="subheader">{{ name }}</div>
+    <div class="h1 mb-0 mt-2 text-{{ color }}">{{ count }}</div></div></a></div>
+  {% endfor %}
+  <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body">
+    <div class="subheader">Расходы по оценке</div>
+    <div class="h1 mb-0 mt-2">{% for unit,amount in report.costs.items() %}{{ money(amount,unit) }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</div>
+  </div></div></div>
+</div>
+<div class="row row-cards mb-4">
+  <div class="col-lg-8">
+    <section class="card h-100"><div class="card-header"><h2 class="card-title">Использование моделей</h2></div>
+    <div class="table-responsive"><table class="table table-mobile-md table-vcenter card-table">
+      <thead><tr><th>Модель и задача</th><th class="text-end">Вызовы / задачи</th><th class="text-end">Токены</th><th class="text-end">Оценка</th></tr></thead>
+      <tbody>{% for item in report.models %}
+      <tr><td><strong>{{ item.model }}</strong><div class="text-secondary small">{{ stages.get(item.stage,item.stage) }}</div></td>
+        <td data-label="Количество" class="text-md-end">{{ item.calls }}{% if item.stage=='slides' %} <span class="text-secondary">шт.</span>{% endif %}</td>
+        <td data-label="Токены" class="text-md-end">{{ item.tokens or '—' }}</td>
+        <td data-label="Оценка" class="text-md-end text-nowrap">{{ money(item.amount,item.currency) if item.amount is not none else '—' }}
+        {% if item.unknown %}<div class="text-secondary small">Без оценки · {{ item.unknown }}</div>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4" class="text-secondary text-center py-4">За этот период данных нет</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card-footer text-secondary small">Включены повторы и описания изображений. Расходы рассчитаны по ставкам платформы и могут отличаться от счёта провайдера. Для слайдов учтены только задачи, без стоимости.</div></section>
+  </div>
+  <div class="col-lg-4">
+    <section class="card h-100"><div class="card-header"><h2 class="card-title">Редакционный API</h2><span class="ms-auto status status-{{ 'green' if ready else 'orange' }}">{{ 'Настроен' if ready else 'Отключён' }}</span></div>
+    <div class="card-body">
+    {% for name,model,cost in [('Текст',text_model,text_cost), ('Обложки',image_model,cover_cost)] %}
+      <div class="subheader">{{ name }}</div>
+      <div class="d-flex flex-wrap gap-2 justify-content-between mb-3"><strong>{{ model or '—' }}</strong><span class="text-secondary">{{ money(cost,currency) }} за вызов</span></div>
+    {% endfor %}
+    <p class="text-secondary small">Ставки для расчёта лимитов. Фактические списания смотрите у провайдера.</p>
+    <a href="{{ root }}?tab=limits">Посмотреть лимиты →</a>
+    </div></section>
+  </div>
+</div>
+{% else %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  {% for key,label in [('', 'Все задачи'), ('prepare','Статьи'),('cover','Обложки сайта'),('slides','Админка')] %}
+  <a class="btn btn-sm {{ 'btn-primary' if service==key else 'btn-outline-secondary' }}" href="{{ root }}?tab={{ tab }}&days={{ days }}&service={{ key }}">{{ label }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+{% include 'ai/history.html' %}
+{% endif %}
+{% endblock %}

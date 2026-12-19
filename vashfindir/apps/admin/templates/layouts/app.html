@@ -21,7 +21,7 @@
       <div class="navbar">
         <div class="container-xl">
           <ul class="navbar-nav">
-            {% for path, label in [('/admin/', 'Пользователи'), ('/admin/slides', 'Слайды'), ('/admin/recordings', 'Записи'), ('/admin/telegram', 'Telegram'), ('/admin/attribution', 'Атрибуция')] %}
+            {% for path, label in [('/admin/', 'Пользователи'), ('/admin/slides', 'Слайды'), ('/admin/ai-services', 'ИИ-сервисы'), ('/admin/recordings', 'Записи'), ('/admin/telegram', 'Telegram'), ('/admin/attribution', 'Атрибуция')] %}
             {% if (path != '/admin/attribution' or request.app.state.settings.attribution_enabled) and (path != '/admin/recordings' or request.app.state.settings.recordings_configured) %}
             {% set active = request.url.path == path or request.url.path.startswith(path ~ '/') %}
             <li class="nav-item{% if active %} active{% endif %}">
