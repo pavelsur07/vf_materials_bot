@@ -1,0 +1,221 @@
+openapi: 3.1.0
+info:
+  title: Ваш Финдир — подготовка публикаций
+  version: 1.0.0
+  description: Проект контракта для серверной интеграции fin-dir-site.
+servers:
+  - url: /api/v1/editorial
+security:
+  - EditorialToken: []
+paths:
+  /preparations:
+    post:
+      operationId: prepareArticle
+      summary: Заказать шесть предложений (editorial:prepare)
+      parameters:
+        - $ref: '#/components/parameters/Command'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Prepare'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '200': {$ref: '#/components/responses/Replay'}
+        default: {$ref: '#/components/responses/Error'}
+  /preparations/{preparation_id}:
+    parameters:
+      - $ref: '#/components/parameters/PreparationId'
+    get:
+      operationId: getPreparation
+      summary: Прочитать подготовку (editorial:read)
+      responses:
+        '200':
+          description: Текущее состояние и результат
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Preparation'}
+        default: {$ref: '#/components/responses/Error'}
+  /preparations/{preparation_id}/covers:
+    parameters:
+      - $ref: '#/components/parameters/PreparationId'
+    post:
+      operationId: generateCover
+      summary: Заказать вариант по утверждённому сюжету (editorial:generate_cover)
+      parameters:
+        - $ref: '#/components/parameters/Command'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Generate'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '200': {$ref: '#/components/responses/Replay'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: listCovers
+      summary: Прочитать варианты по возрастанию номера (editorial:read)
+      responses:
+        '200':
+          description: Все доступные попытки, включая неудачные
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Cover'}
+        default: {$ref: '#/components/responses/Error'}
+  /covers/{cover_id}:
+    parameters:
+      - $ref: '#/components/parameters/CoverId'
+    get:
+      operationId: getCover
+      summary: Прочитать вариант (editorial:read)
+      responses:
+        '200':
+          description: Текущее состояние варианта
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cover'}
+        default: {$ref: '#/components/responses/Error'}
+  /covers/{cover_id}/file:
+    parameters:
+      - $ref: '#/components/parameters/CoverId'
+    get:
+      operationId: downloadCover
+      summary: Скачать готовый файл (editorial:read)
+      responses:
+        '200':
+          description: PNG 1200 × 675, до 12 000 000 байт
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    EditorialToken: {type: apiKey, in: header, name: X-API-Token}
+  parameters:
+    Command:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    PreparationId:
+      name: preparation_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    CoverId:
+      name: cover_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Accepted:
+      description: Новая команда записана вместе с задачей
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Receipt'}
+    Replay:
+      description: Повтор команды, те же идентификатор и адрес ресурса
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Receipt'}
+    Error:
+      description: Ошибка HTTP, коды приведены в разделе 4 спецификации платформы
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Failure'}
+  schemas:
+    Prepare:
+      type: object
+      additionalProperties: false
+      required: [article_id, article_version, title, body, body_format]
+      properties:
+        article_id: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+        article_version: {type: [integer, 'null'], minimum: 1}
+        title: {type: string, maxLength: 200}
+        body: {type: string, pattern: '\S', minLength: 1, maxLength: 100000}
+        body_format: {enum: [markdown, plain]}
+        rubric: {type: string, maxLength: 200}
+    Generate:
+      type: object
+      additionalProperties: false
+      required: [approved_story]
+      properties:
+        approved_story: {$ref: '#/components/schemas/Story'}
+    Story: {type: string, pattern: '\S', minLength: 1, maxLength: 2000}
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [id, resource, status_url]
+      properties:
+        id: {type: string, format: uuid}
+        resource: {enum: [preparation, cover]}
+        status_url: {type: string, format: uri-reference}
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable, request_id]
+      properties:
+        code: {type: string, pattern: '^[a-z_]+$'}
+        message: {type: string, minLength: 1}
+        retryable: {type: boolean}
+        request_id: {type: string, format: uuid}
+    Suggestions:
+      type: object
+      additionalProperties: false
+      required: [title, meta_title, meta_description, excerpt, slug, cover_story]
+      properties:
+        title: {type: string, pattern: '\S', minLength: 1, maxLength: 200}
+        meta_title: {type: string, pattern: '\S', minLength: 1, maxLength: 70}
+        meta_description: {type: string, pattern: '\S', minLength: 1, maxLength: 170}
+        excerpt: {type: string, pattern: '\S', minLength: 1, maxLength: 300}
+        slug: {type: string, maxLength: 150, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'}
+        cover_story: {$ref: '#/components/schemas/Story'}
+    State:
+      type: object
+      required: [id, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        status: {enum: [queued, running, succeeded, failed, outcome_unknown]}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        error: {$ref: '#/components/schemas/Failure'}
+      oneOf:
+        - properties: {status: {enum: [queued, running]}}
+          not: {anyOf: [{required: [error]}, {required: [expires_at]}]}
+        - properties: {status: {const: succeeded}}
+          required: [expires_at]
+          not: {required: [error]}
+        - properties: {status: {enum: [failed, outcome_unknown]}}
+          required: [expires_at, error]
+    Preparation:
+      allOf:
+        - $ref: '#/components/schemas/State'
+        - type: object
+          required: [article_id, article_version, body_sha256]
+          properties:
+            article_id: {$ref: '#/components/schemas/Prepare/properties/article_id'}
+            article_version: {$ref: '#/components/schemas/Prepare/properties/article_version'}
+            body_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+            suggestions: {$ref: '#/components/schemas/Suggestions'}
+          if: {properties: {status: {const: succeeded}}}
+          then: {required: [suggestions]}
+          else: {not: {required: [suggestions]}}
+      unevaluatedProperties: false
+    Cover:
+      allOf:
+        - $ref: '#/components/schemas/State'
+        - type: object
+          required: [preparation_id, variant, approved_story]
+          properties:
+            preparation_id: {type: string, format: uuid}
+            variant: {type: integer, minimum: 1}
+            approved_story: {$ref: '#/components/schemas/Story'}
+            file_url: {type: string, format: uri-reference}
+            alt: {type: string, minLength: 1, maxLength: 160}
+          if: {properties: {status: {const: succeeded}}}
+          then: {required: [file_url]}
+          else: {not: {anyOf: [{required: [file_url]}, {required: [alt]}]}}
+      unevaluatedProperties: false
